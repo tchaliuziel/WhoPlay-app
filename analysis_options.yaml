@@ -4,4 +4,9 @@ analyzer:
     - android/**
     - ios/**
     - web/**
+<<<<<<< Updated upstream
+=======
+    - arquivo/**
+    - macos/**
+>>>>>>> Stashed changes
 include: package:flutter_lints/flutter.yaml
