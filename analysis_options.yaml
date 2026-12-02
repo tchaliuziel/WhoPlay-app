@@ -4,9 +4,13 @@ analyzer:
     - android/**
     - ios/**
     - web/**
+<<<<<<< HEAD
 <<<<<<< Updated upstream
 =======
     - arquivo/**
     - macos/**
 >>>>>>> Stashed changes
+=======
+    - arquivo/**
+>>>>>>> 1ef2012d1134278bd3361c16051759fcb9b94e0d
 include: package:flutter_lints/flutter.yaml

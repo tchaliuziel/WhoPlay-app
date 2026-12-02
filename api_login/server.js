@@ -1,4 +1,7 @@
+<<<<<<< HEAD
 require('dotenv').config();
+=======
+>>>>>>> 1ef2012d1134278bd3361c16051759fcb9b94e0d
 const express = require('express');
 const cors = require('cors');
 const mysql = require('mysql2/promise');
