@@ -4,6 +4,7 @@ const cors = require('cors');
 const config = require('./config');
 const db = require('./db');
 const autenticar = require('./middleware/auth');
+const fotos = require('./routes/fotos');
 
 const app = express();
 app.use(cors()); // deixa a app Flutter (web) chamar a API
@@ -17,6 +18,7 @@ app.get('/saude', async (req, res) => {
 });
 app.use('/auth', require('./routes/auth'));
 app.use('/modalidades', require('./routes/modalidades'));
+app.use('/fotos', fotos.router);
 
 // Rotas protegidas (precisam de token)
 app.use('/perfil', autenticar, require('./routes/perfil'));
@@ -38,6 +40,12 @@ const ERROS_MYSQL = {
   ER_TRUNCATED_WRONG_VALUE: [400, 'Um dos valores enviados não é válido.'],
 };
 
+// Imagem maior do que o limite de PUT /perfil/foto.
+app.use((erro, req, res, next) => {
+  if (erro.type === 'entity.too.large') return res.status(413).json({ erro: 'A imagem é demasiado grande (máx. 5 MB).' });
+  next(erro);
+});
+
 // Qualquer erro lançado numa rota chega aqui.
 app.use((erro, req, res, next) => {
   const conhecido = ERROS_MYSQL[erro.code];
@@ -49,4 +57,5 @@ app.use((erro, req, res, next) => {
 
 app.listen(config.port, () => {
   console.log(`WhoPlay API a correr em http://localhost:${config.port}`);
+  fotos.garantirTabelaFotos().catch((erro) => console.error('Não foi possível criar a tabela fotos_perfil:', erro.message));
 });

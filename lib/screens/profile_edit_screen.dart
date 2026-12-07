@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../data/models.dart';
 import '../services/api.dart';
@@ -11,6 +13,7 @@ import '../widgets/async_view.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
+import '../widgets/ilustracoes.dart';
 
 /// 03b Editar perfil — mesmo estilo visual do Perfil e do Criar jogo.
 class ProfileEditScreen extends StatefulWidget {
@@ -39,6 +42,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   /// Coordenadas escolhidas com "Usar a minha localização".
   Local? _posicao;
   bool _aLocalizar = false;
+
+  /// Endereço da foto atual (muda logo depois do envio).
+  String? _foto = Api.minhaFoto;
+  bool _aEnviarFoto = false;
 
   bool _aCarregar = true;
   bool _aGuardar = false;
@@ -138,6 +145,68 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       if (mounted) showInfo(context, 'Não foi possível obter a localização.');
     } finally {
       if (mounted) setState(() => _aLocalizar = false);
+    }
+  }
+
+  Future<void> _mudarFoto() async {
+    final escolha = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Escolher da galeria'),
+                onTap: () => Navigator.pop(context, 'galeria'),
+              ),
+              if (!kIsWeb)
+                ListTile(
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Tirar fotografia'),
+                  onTap: () => Navigator.pop(context, 'camara'),
+                ),
+              if (_foto != null)
+                ListTile(
+                  leading: const Icon(Icons.delete_outline, color: Color(0xFFD64545)),
+                  title: const Text('Remover foto', style: TextStyle(color: Color(0xFFD64545))),
+                  onTap: () => Navigator.pop(context, 'remover'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (escolha == null || !mounted) return;
+
+    setState(() => _aEnviarFoto = true);
+    try {
+      if (escolha == 'remover') {
+        await Api.apagarFoto();
+        if (mounted) showInfo(context, 'Foto removida.');
+      } else {
+        final ficheiro = await ImagePicker().pickImage(
+          source: escolha == 'camara' ? ImageSource.camera : ImageSource.gallery,
+          maxWidth: 1024,
+          maxHeight: 1024,
+          imageQuality: 85,
+        );
+        if (ficheiro == null) return;
+        final bytes = await ficheiro.readAsBytes();
+        await Api.enviarFoto(bytes, tipo: ficheiro.mimeType ?? 'image/jpeg');
+        if (mounted) showInfo(context, 'Foto atualizada.');
+      }
+      if (mounted) setState(() => _foto = Api.minhaFoto);
+    } on ApiException catch (erro) {
+      if (mounted) showInfo(context, erro.message);
+    } catch (_) {
+      if (mounted) showInfo(context, 'Não foi possível usar essa imagem.');
+    } finally {
+      if (mounted) setState(() => _aEnviarFoto = false);
     }
   }
 
@@ -254,6 +323,62 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     final escolhidas = _modalidadesDisponiveis.where((m) => _modalidadesSelecionadas.containsKey(m.id)).toList();
 
     return [
+      Center(
+        child: Column(
+          children: [
+            GestureDetector(
+              onTap: _aEnviarFoto ? null : _mudarFoto,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  _foto != null
+                      ? FaceAvatar(widget.perfil.nome, size: 104, fotoUrl: _foto)
+                      : Container(
+                          width: 104,
+                          height: 104,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(color: AppColors.chip, shape: BoxShape.circle),
+                          child: const SvgIcon(AppIcon.user, size: 44, color: AppColors.muted),
+                        ),
+                  if (_aEnviarFoto)
+                    Positioned.fill(
+                      child: Container(
+                        decoration: const BoxDecoration(color: Colors.black38, shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: const SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CircularProgressIndicator(strokeWidth: 2.6, color: AppColors.white),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.background, width: 3),
+                      ),
+                      child: const Icon(Icons.photo_camera, size: 16, color: AppColors.white),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: _aEnviarFoto ? null : _mudarFoto,
+              style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+              child: Text(_foto == null ? 'Adicionar foto' : 'Mudar foto',
+                  style: AppText.body(15, weight: FontWeight.w600, color: AppColors.primary)),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
       Section(
         title: 'Dados pessoais',
         child: Column(
@@ -291,7 +416,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text('Procurar jogadores até', style: AppText.body(16, weight: FontWeight.w600)),
-                  Tag('$_raioKm km', background: AppColors.lime, radius: 14),
+                  Tag('$_raioKm km', background: AppColors.primarySoft, foreground: AppColors.primary),
                 ],
               ),
               SliderTheme(
@@ -466,11 +591,11 @@ class _Visto extends StatelessWidget {
       width: 28,
       height: 28,
       decoration: BoxDecoration(
-        color: ativo ? AppColors.lime : AppColors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: ativo ? AppColors.ink : AppColors.inputBorder, width: ativo ? 2 : 1),
+        color: ativo ? AppColors.primary : AppColors.white,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: ativo ? AppColors.primary : AppColors.inputBorder, width: 1.5),
       ),
-      child: ativo ? const Center(child: SvgIcon(AppIcon.check, size: 16, color: AppColors.ink, strokeWidth: 2.6)) : null,
+      child: ativo ? const Center(child: SvgIcon(AppIcon.check, size: 18, color: AppColors.white)) : null,
     );
   }
 }

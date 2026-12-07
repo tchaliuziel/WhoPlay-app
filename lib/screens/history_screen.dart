@@ -109,7 +109,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       label: Text(texto),
       selected: ativo,
       onSelected: (_) => _alterarFiltro(valor),
-      selectedColor: AppColors.lime,
+      selectedColor: AppColors.primarySoft,
       backgroundColor: AppColors.chip,
       labelStyle: AppText.body(
         13,
@@ -159,19 +159,15 @@ class _HistoryCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   jogo['modalidade']?.toString() ?? 'Jogo',
-                  style: AppText.body(18, weight: FontWeight.w800),
+                  style: AppText.body(17, weight: FontWeight.w600),
                 ),
               ),
               Tag(
                 estadoTexto,
                 background: estado == 'cancelado'
                     ? AppColors.chip
-                    : AppColors.lime,
-                radius: 12,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
+                    : AppColors.primarySoft,
+                foreground: estado == 'cancelado' ? AppColors.ink : AppColors.primary,
               ),
             ],
           ),

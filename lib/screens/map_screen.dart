@@ -410,7 +410,7 @@ class _CartaoJogo extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Tag('${jogo.ocupados} / ${jogo.capacidade}', background: AppColors.lime),
+              Tag('${jogo.ocupados} / ${jogo.capacidade}', background: AppColors.primarySoft, foreground: AppColors.primary),
             ],
           ),
           const SizedBox(height: 12),
@@ -464,7 +464,7 @@ class _CartaoJogador extends StatelessWidget {
               ),
               Tag(
                 '${jogador.compatibilidade}%',
-                background: alta ? AppColors.lime : AppColors.chip,
+                background: alta ? AppColors.primarySoft : AppColors.chip,
                 display: true,
                 fontSize: 18,
               ),
@@ -500,10 +500,10 @@ class _MarcadorTu extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.primary,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.white, width: 4),
-        boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))],
+        border: Border.all(color: AppColors.white, width: 3),
+        boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1))],
       ),
-      child: Text('Tu', style: AppText.body(15, weight: FontWeight.w700, color: AppColors.white)),
+      child: Text('Tu', style: AppText.body(13, weight: FontWeight.w600, color: AppColors.white)),
     );
   }
 }
@@ -521,8 +521,8 @@ class _MarcadorJogador extends StatelessWidget {
       size: 46,
       fontSize: 18,
       borderWidth: 3,
-      background: ativo ? AppColors.lime : AppColors.forest,
-      foreground: ativo ? AppColors.ink : AppColors.lime,
+      background: ativo ? AppColors.primary : AppColors.white,
+      foreground: ativo ? AppColors.white : AppColors.primary,
     );
   }
 }
@@ -537,11 +537,12 @@ class _MarcadorJogo extends StatelessWidget {
     return Container(
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: ativo ? AppColors.ink : AppColors.lime,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.ink, width: 3),
+        color: ativo ? AppColors.primary : AppColors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: ativo ? AppColors.white : AppColors.primary, width: 2),
+        boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1))],
       ),
-      child: SvgIcon(AppIcon.pin, size: 24, color: ativo ? AppColors.lime : AppColors.ink),
+      child: SvgIcon(AppIcon.ball, size: 20, color: ativo ? AppColors.white : AppColors.primary),
     );
   }
 }

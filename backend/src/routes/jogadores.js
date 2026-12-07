@@ -38,10 +38,12 @@ async function avaliarJogadores(meuId, modalidadeId, raioPedido, apenasId = null
   const parametros = [modalidadeId, meuId];
   if (apenasId) parametros.push(apenasId);
   const [outros] = await db.query(
-    `SELECT u.id, u.nome, u.latitude, u.longitude, u.objetivo, u.avaliacao, um.nivel, m.nome AS modalidade
+    `SELECT u.id, u.nome, u.latitude, u.longitude, u.objetivo, u.avaliacao, um.nivel, m.nome AS modalidade,
+            UNIX_TIMESTAMP(f.atualizado_em) AS foto_versao
      FROM utilizadores u
      JOIN utilizador_modalidades um ON um.utilizador_id = u.id AND um.modalidade_id = ?
      JOIN modalidades m ON m.id = um.modalidade_id
+     LEFT JOIN fotos_perfil f ON f.utilizador_id = u.id
      WHERE u.id <> ? AND u.latitude IS NOT NULL ${apenasId ? 'AND u.id = ?' : ''}`,
     parametros,
   );
@@ -72,6 +74,7 @@ async function avaliarJogadores(meuId, modalidadeId, raioPedido, apenasId = null
       avaliacao: outro.avaliacao,
       objetivo: outro.objetivo,
       disponivel_hoje: hojeLivre ? `${hojeLivre.hora_inicio} – ${hojeLivre.hora_fim}` : null,
+      foto_versao: outro.foto_versao == null ? null : Number(outro.foto_versao),
     });
   }
   resultado.sort((a, b) => b.compatibilidade - a.compatibilidade);

@@ -76,8 +76,13 @@ router.get('/', async (req, res) => {
   );
 
   const eu = await minhaPosicao(req.utilizadorId);
+  const [minhas] = await db.query(
+    'SELECT jogo_id FROM jogo_participantes WHERE utilizador_id = ?',
+    [req.utilizadorId],
+  );
+  const inscrito = new Set(minhas.map((m) => m.jogo_id));
 
-  res.json(jogos.map((j) => completar(j, eu)));
+  res.json(jogos.map((j) => ({ ...completar(j, eu), eu_participo: inscrito.has(j.id) })));
 });
 
 // =============================================================
@@ -253,11 +258,14 @@ router.get('/estatisticas', async (req, res) => {
 router.post('/checkin', async (req, res) => {
   exigir(req.body, ['codigo']);
 
-  const codigo = String(req.body.codigo).trim();
+  const codigo = String(req.body.codigo).trim().toLowerCase();
 
-  if (!codigo) {
+  // Código completo (lido do QR) ou código curto de 8 caracteres
+  // (escrito à mão quando não há câmara).
+  if (codigo.length < 8) {
     throw new ErroApi(400, 'Código QR inválido.');
   }
+  const completo = codigo.length >= 36;
 
   const ligacao = await db.getConnection();
 
@@ -276,10 +284,14 @@ router.post('/checkin', async (req, res) => {
        JOIN jogos j ON j.id = p.jogo_id
        JOIN utilizadores u ON u.id = p.utilizador_id
 
-       WHERE p.codigo_checkin = ?
+       WHERE ${completo ? 'p.codigo_checkin = ?' : 'p.codigo_checkin LIKE ?'}
        FOR UPDATE`,
-      [codigo],
+      [completo ? codigo : `${codigo.replace(/[%_]/g, '')}%`],
     );
+
+    if (linhas.length > 1) {
+      throw new ErroApi(409, 'Código ambíguo. Lê o QR Code ou escreve o código completo.');
+    }
 
     const participante = linhas[0];
 
@@ -475,6 +487,14 @@ router.post('/', async (req, res) => {
 
   const capacidade = Number(req.body.capacidade);
   const vagas = Number(req.body.vagas_abertas);
+
+  const quandoJoga = new Date(req.body.data_hora);
+  if (Number.isNaN(quandoJoga.getTime())) {
+    throw new ErroApi(400, 'Data do jogo inválida.');
+  }
+  if (quandoJoga <= new Date()) {
+    throw new ErroApi(400, 'A data do jogo tem de ser futura.');
+  }
 
   // O organizador ocupa 1 lugar.
   const externos = capacidade - vagas - 1;

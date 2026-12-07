@@ -6,6 +6,7 @@ import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatos.dart';
+import '../widgets/ilustracoes.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/async_view.dart';
 import '../widgets/buttons.dart';
@@ -89,20 +90,13 @@ class _ProfileBody extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: AppColors.forest,
-            borderRadius: BorderRadius.circular(20),
+            color: AppColors.white,
+            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Row(
             children: [
-              Avatar(
-                perfil.nome.isNotEmpty
-                    ? perfil.nome.substring(0, 1)
-                    : '?',
-                size: 64,
-                fontSize: 28,
-                background: AppColors.lime,
-                foreground: AppColors.ink,
-              ),
+              FaceAvatar(perfil.nome, size: 64, fotoUrl: Api.minhaFoto),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -110,10 +104,7 @@ class _ProfileBody extends StatelessWidget {
                   children: [
                     Text(
                       perfil.nome,
-                      style: AppText.display(
-                        22,
-                        color: AppColors.white,
-                      ),
+                      style: AppText.display(20),
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -121,7 +112,7 @@ class _ProfileBody extends StatelessWidget {
                         const SvgIcon(
                           AppIcon.pin,
                           size: 16,
-                          color: AppColors.white,
+                          color: AppColors.muted,
                         ),
                         const SizedBox(width: 6),
                         Flexible(
@@ -236,7 +227,7 @@ class _SportLevelRow extends StatelessWidget {
           ),
           Tag(
             level,
-            background: highlight ? AppColors.lime : AppColors.chip,
+            background: highlight ? AppColors.primarySoft : AppColors.chip,
             radius: 14,
             padding: const EdgeInsets.symmetric(
               horizontal: 12,

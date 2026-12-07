@@ -80,6 +80,7 @@ class Perfil {
     required this.disponibilidade,
     this.latitude,
     this.longitude,
+    this.fotoVersao,
   });
 
   factory Perfil.fromJson(Map<String, dynamic> json) => Perfil(
@@ -100,6 +101,7 @@ class Perfil {
         ],
         latitude: _duplo(json['latitude']),
         longitude: _duplo(json['longitude']),
+        fotoVersao: _duplo(json['foto_versao'])?.toInt(),
       );
 
   final int id;
@@ -115,6 +117,9 @@ class Perfil {
   /// Posição guardada no perfil (null enquanto não for definida).
   final double? latitude;
   final double? longitude;
+
+  /// Muda sempre que a fotografia de perfil muda (null = sem foto).
+  final int? fotoVersao;
 }
 
 class Criterio {
@@ -145,6 +150,7 @@ class Jogador {
     required this.disponivelHoje,
     this.latitude,
     this.longitude,
+    this.fotoVersao,
   });
 
   factory Jogador.fromJson(Map<String, dynamic> json) => Jogador(
@@ -163,6 +169,7 @@ class Jogador {
         disponivelHoje: json['disponivel_hoje'] as String?,
         latitude: _duplo(json['latitude']),
         longitude: _duplo(json['longitude']),
+        fotoVersao: _duplo(json['foto_versao'])?.toInt(),
       );
 
   final int id;
@@ -177,6 +184,7 @@ class Jogador {
   final String? disponivelHoje;
   final double? latitude;
   final double? longitude;
+  final int? fotoVersao;
 
   String get inicial => nome.isNotEmpty ? nome.substring(0, 1) : '?';
 }

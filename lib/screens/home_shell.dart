@@ -1,24 +1,25 @@
-
 import 'package:flutter/material.dart';
 
+import '../services/api.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import 'create_game_screen.dart';
 import 'find_players_screen.dart';
 import 'games_screen.dart';
+import 'home_screen.dart';
 import 'invites_screen.dart';
 import 'map_screen.dart';
 import 'profile_screen.dart';
 
-/// Navegação principal do WhoPlay com cinco posições.
+/// Navegação principal do WhoPlay: Início, Jogadores, Criar, Convites, Perfil.
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
-    this.initialTab = exploreTab,
+    this.initialTab = homeTab,
   });
 
-  static const exploreTab = 0;
-  static const gamesTab = 1;
+  static const homeTab = 0;
+  static const exploreTab = 1;
   static const createTab = 2;
   static const inboxTab = 3;
   static const profileTab = 4;
@@ -32,52 +33,64 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   late int _tab = widget.initialTab;
 
-  int _gamesVersion = 0;
+  int _homeVersion = 0;
   int _inboxVersion = 0;
   int _profileVersion = 0;
+  int _convitesPorVer = 0;
 
   static const _stackIndex = {
-    HomeShell.exploreTab: 0,
-    HomeShell.gamesTab: 1,
+    HomeShell.homeTab: 0,
+    HomeShell.exploreTab: 1,
     HomeShell.inboxTab: 2,
     HomeShell.profileTab: 3,
   };
 
+  @override
+  void initState() {
+    super.initState();
+    _contarConvites();
+  }
+
+  Future<void> _contarConvites() async {
+    try {
+      final convites = await Api.convites();
+      final n = convites.recebidos.where((c) => c.estado == 'pendente').length;
+      if (mounted) setState(() => _convitesPorVer = n);
+    } catch (_) {
+      // Sem ligação: a barra fica simplesmente sem número.
+    }
+  }
+
   void _onNavTap(int index) {
     if (index == AppBottomNav.createIndex) {
       Navigator.of(context)
-          .push(
-        MaterialPageRoute(
-          builder: (_) => const CreateGameScreen(),
-        ),
-      )
+          .push(MaterialPageRoute(builder: (_) => const CreateGameScreen()))
           .then((_) {
-        if (mounted) {
-          _openTab(HomeShell.gamesTab);
-        }
+        if (mounted) _openTab(HomeShell.homeTab);
       });
       return;
     }
-
     _openTab(index);
   }
 
   void _openTab(int index) {
     setState(() {
-      _tab = index;
-
-      if (index == HomeShell.gamesTab) {
-        _gamesVersion++;
-      }
-
+      if (index == HomeShell.homeTab && _tab != index) _homeVersion++;
       if (index == HomeShell.inboxTab) {
         _inboxVersion++;
+        _convitesPorVer = 0;
       }
-
-      if (index == HomeShell.profileTab) {
-        _profileVersion++;
-      }
+      if (index == HomeShell.profileTab) _profileVersion++;
+      _tab = index;
     });
+  }
+
+  void _abrirJogos() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const Scaffold(body: GamesScreen()),
+      ),
+    );
   }
 
   @override
@@ -88,30 +101,31 @@ class _HomeShellState extends State<HomeShell> {
         body: IndexedStack(
           index: _stackIndex[_tab]!,
           children: [
+            HomeScreen(
+              key: ValueKey('inicio_$_homeVersion'),
+              onVerJogadores: () => _openTab(HomeShell.exploreTab),
+              onVerJogos: _abrirJogos,
+              onVerConvites: () => _openTab(HomeShell.inboxTab),
+              onVerPerfil: () => _openTab(HomeShell.profileTab),
+              onCriar: () => _onNavTap(AppBottomNav.createIndex),
+              convitesPorVer: _convitesPorVer,
+            ),
             _SectionTabs(
               key: const ValueKey('explorar'),
-              tabs: const ['Jogadores', 'Mapa'],
+              tabs: const ['Descobrir', 'Mapa'],
               children: [
-                FindPlayersScreen(
-                  onInviteSent: () => _openTab(HomeShell.inboxTab),
-                ),
+                FindPlayersScreen(onInviteSent: () {}),
                 const MapScreen(),
               ],
             ),
-            GamesScreen(
-              key: ValueKey('games_$_gamesVersion'),
-            ),
-            InvitesScreen(
-              key: ValueKey(_inboxVersion),
-            ),
-            ProfileScreen(
-              key: ValueKey(_profileVersion),
-            ),
+            InvitesScreen(key: ValueKey(_inboxVersion)),
+            ProfileScreen(key: ValueKey(_profileVersion)),
           ],
         ),
         bottomNavigationBar: AppBottomNav(
           currentIndex: _tab,
           onTap: _onNavTap,
+          convitesPorVer: _convitesPorVer,
         ),
       ),
     );
@@ -137,16 +151,20 @@ class _SectionTabs extends StatelessWidget {
         children: [
           Material(
             color: Theme.of(context).scaffoldBackgroundColor,
-            child: TabBar(
-              tabs: [
-                for (final tab in tabs)
-                  Tab(text: tab),
-              ],
+            child: SafeArea(
+              bottom: false,
+              child: TabBar(
+                tabs: [for (final tab in tabs) Tab(text: tab)],
+              ),
             ),
           ),
           Expanded(
             child: TabBarView(
-              children: children,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final c in children)
+                  MediaQuery.removePadding(context: context, removeTop: true, child: c),
+              ],
             ),
           ),
         ],
