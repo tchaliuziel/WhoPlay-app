@@ -21,7 +21,9 @@ class ApiException implements Exception {
 
 /// Serviço de comunicação com a API WhoPlay.
 abstract final class Api {
-  /// Para um telemóvel real:
+  /// Para um telemóvel real (API na Azure):
+  /// flutter build apk --release --dart-define=API_URL=https://whoplay-api.azurewebsites.net
+  /// Ou com a API no PC, na mesma rede Wi-Fi:
   /// flutter run --dart-define=API_URL=http://192.168.1.10:3000
   static const _urlDefinido = String.fromEnvironment('API_URL');
 
@@ -76,7 +78,9 @@ abstract final class Api {
         _ => throw ArgumentError('Método HTTP não suportado: $metodo'),
       };
 
-      resposta = await pedido.timeout(const Duration(seconds: 10));
+      // 30 s: no plano gratuito da Azure, o primeiro pedido acorda a API
+      // e pode demorar mais do que o normal.
+      resposta = await pedido.timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw const ApiException('O servidor demorou demasiado a responder.');
     } on http.ClientException {
@@ -86,7 +90,18 @@ abstract final class Api {
     }
 
     final texto = utf8.decode(resposta.bodyBytes);
-    final dados = texto.isEmpty ? null : jsonDecode(texto);
+    final dynamic dados;
+
+    try {
+      dados = texto.isEmpty ? null : jsonDecode(texto);
+    } on FormatException {
+      // Ex.: uma página HTML "Cannot POST" quando está a correr outra API.
+      throw ApiException(
+        'Resposta inesperada do servidor (Erro ${resposta.statusCode}). '
+        'Confirma que a API do backend está a correr.',
+        resposta.statusCode,
+      );
+    }
 
     if (resposta.statusCode >= 400) {
       final mensagem = dados is Map && dados['erro'] is String
@@ -133,6 +148,7 @@ abstract final class Api {
           double.tryParse(json['latitude']?.toString() ?? ''),
       longitude: (json['longitude'] as num?)?.toDouble() ??
           double.tryParse(json['longitude']?.toString() ?? ''),
+      fotoVersao: (json['foto_versao'] as num?)?.toInt(),
     );
   }
 
@@ -213,6 +229,67 @@ abstract final class Api {
 
     _perfil = _perfilDaApi(dados);
     return _perfil;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fotografia de perfil
+  // ---------------------------------------------------------------------------
+
+  /// Endereço da foto de um jogador (null se não tiver).
+  static String? fotoUrl(int id, int? versao) =>
+      versao == null ? null : '$baseUrl/fotos/$id?v=$versao';
+
+  /// Foto do utilizador com sessão iniciada.
+  static String? get minhaFoto =>
+      autenticado ? fotoUrl(_utilizadorId!, _perfil.fotoVersao) : null;
+
+  /// PUT /perfil/foto — envia os bytes da imagem (JPG, PNG ou WebP).
+  static Future<void> enviarFoto(Uint8List bytes, {String tipo = 'image/jpeg'}) async {
+    await _pedidoBruto('PUT', '/perfil/foto', bytes: bytes, tipo: tipo);
+    await perfil();
+  }
+
+  /// DELETE /perfil/foto.
+  static Future<void> apagarFoto() async {
+    await _pedidoBruto('DELETE', '/perfil/foto');
+    await perfil();
+  }
+
+  static Future<void> _pedidoBruto(
+    String metodo,
+    String caminho, {
+    Uint8List? bytes,
+    String? tipo,
+  }) async {
+    if (!autenticado) {
+      throw const ApiException('Falta saber quem és. Entra outra vez.');
+    }
+    final uri = Uri.parse('$baseUrl$caminho');
+    final cabecalhos = {
+      'Authorization': 'Bearer $_token',
+      if (tipo != null) 'Content-Type': tipo,
+    };
+    final http.Response resposta;
+    try {
+      resposta = await (metodo == 'DELETE'
+              ? http.delete(uri, headers: cabecalhos)
+              : http.put(uri, headers: cabecalhos, body: bytes))
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const ApiException('O servidor demorou demasiado a responder.');
+    } on http.ClientException {
+      throw const ApiException('Não foi possível ligar ao servidor. A API está a correr?');
+    }
+    if (resposta.statusCode >= 400) {
+      String mensagem = 'Erro ${resposta.statusCode}';
+      try {
+        final dados = jsonDecode(utf8.decode(resposta.bodyBytes));
+        if (dados is Map && dados['erro'] is String) mensagem = dados['erro'] as String;
+      } on FormatException {
+        // Mantém a mensagem genérica.
+      }
+      throw ApiException(mensagem, resposta.statusCode);
+    }
   }
 
   /// PUT /perfil.

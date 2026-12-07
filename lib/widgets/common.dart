@@ -44,11 +44,11 @@ class ScreenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text, style: AppText.display(28, letterSpacing: -0.5));
+      Text(text, style: AppText.display(26));
 }
 
 class SectionLabel extends StatelessWidget {
-  const SectionLabel(this.text, {super.key, this.color = AppColors.muted, this.letterSpacing = 0.8});
+  const SectionLabel(this.text, {super.key, this.color = AppColors.muted, this.letterSpacing = 0.4});
 
   final String text;
   final Color color;
@@ -57,7 +57,7 @@ class SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         text.toUpperCase(),
-        style: AppText.body(13, weight: FontWeight.w700, color: color, letterSpacing: letterSpacing),
+        style: AppText.body(12, weight: FontWeight.w600, color: color, letterSpacing: letterSpacing),
       );
 }
 
@@ -83,8 +83,8 @@ class Avatar extends StatelessWidget {
     super.key,
     this.size = 48,
     this.fontSize = 20,
-    this.background = AppColors.forest,
-    this.foreground = AppColors.lime,
+    this.background = AppColors.primarySoft,
+    this.foreground = AppColors.primary,
     this.borderWidth = 0,
   });
 
@@ -108,7 +108,7 @@ class Avatar extends StatelessWidget {
       ),
       child: Text(
         letter,
-        style: AppText.display(fontSize, weight: FontWeight.w800, color: foreground, height: 1),
+        style: AppText.body(fontSize * 0.9, weight: FontWeight.w600, color: foreground, height: 1),
       ),
     );
   }
@@ -121,9 +121,9 @@ class Tag extends StatelessWidget {
     super.key,
     this.background = AppColors.chip,
     this.foreground = AppColors.ink,
-    this.fontSize = 14,
-    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    this.radius = 12,
+    this.fontSize = 12,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    this.radius = 6,
     this.display = false,
   });
 
@@ -138,8 +138,8 @@ class Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = display
-        ? AppText.display(fontSize, weight: FontWeight.w800, color: foreground)
-        : AppText.body(fontSize, weight: FontWeight.w700, color: foreground);
+        ? AppText.body(fontSize, weight: FontWeight.w600, color: foreground)
+        : AppText.body(fontSize, weight: FontWeight.w500, color: foreground);
     return Container(
       padding: padding,
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(radius)),
@@ -150,7 +150,7 @@ class Tag extends StatelessWidget {
 
 /// Cartão branco com contorno.
 class SurfaceCard extends StatelessWidget {
-  const SurfaceCard({super.key, required this.child, this.padding = EdgeInsets.zero, this.radius = 16});
+  const SurfaceCard({super.key, required this.child, this.padding = EdgeInsets.zero, this.radius = 14});
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -172,7 +172,7 @@ class SurfaceCard extends StatelessWidget {
 
 /// Cartão branco com linhas separadas por um traço de 1px.
 class ListCard extends StatelessWidget {
-  const ListCard({super.key, required this.children, this.radius = 16});
+  const ListCard({super.key, required this.children, this.radius = 14});
 
   final List<Widget> children;
   final double radius;
@@ -205,26 +205,26 @@ class PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AppColors.ink : AppColors.white,
+      color: selected ? AppColors.primarySoft : AppColors.white,
       shape: StadiumBorder(
-        side: selected
-            ? const BorderSide(color: AppColors.ink, width: 1.5)
-            : const BorderSide(color: AppColors.inputBorder),
+        side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          alignment: Alignment.center,
-          child: Text(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
             label,
             style: AppText.body(
               14,
-              weight: selected ? FontWeight.w700 : FontWeight.w600,
-              color: selected ? AppColors.white : AppColors.ink,
+              weight: FontWeight.w500,
+              color: selected ? AppColors.primary : AppColors.ink,
             ),
+          ),
           ),
         ),
       ),
@@ -243,22 +243,22 @@ class ChoiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AppColors.lime : AppColors.white,
+      color: selected ? AppColors.primarySoft : AppColors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: selected
-            ? const BorderSide(color: AppColors.ink, width: 2)
-            : const BorderSide(color: AppColors.inputBorder),
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: selected ? AppColors.primary : AppColors.border, width: selected ? 1.5 : 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: 48,
+          height: 46,
           child: Center(
             child: Text(
               label,
-              style: AppText.body(14, weight: selected ? FontWeight.w700 : FontWeight.w600),
+              style: AppText.body(14,
+                  weight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? AppColors.primary : AppColors.ink),
             ),
           ),
         ),

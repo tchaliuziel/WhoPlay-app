@@ -4,6 +4,10 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>O WhoPlay usa a tua localização para mostrar jogos e jogadores perto de ti.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>O WhoPlay usa a câmara para tirares a foto de perfil e leres o QR do check-in.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>O WhoPlay usa as tuas fotografias para escolheres a foto de perfil.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

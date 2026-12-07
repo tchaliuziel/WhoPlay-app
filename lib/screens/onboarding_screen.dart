@@ -69,7 +69,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 28),
               Text(
                 'Que desportos queres jogar?',
-                style: AppText.display(30, letterSpacing: -0.6, height: 1.12),
+                style: AppText.display(26),
               ),
               const SizedBox(height: 8),
               Text(
@@ -100,7 +100,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 24),
               const Spacer(),
               Text(
-                '$countLabel · a seguir: nível e disponibilidade',
+                '$countLabel · nível e horários definem-se no perfil',
                 textAlign: TextAlign.center,
                 style: AppText.body(14, color: AppColors.muted),
               ),
@@ -174,12 +174,10 @@ class _SportTile extends StatelessWidget {
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? AppColors.lime : AppColors.white,
+        color: selected ? AppColors.primarySoft : AppColors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: selected
-              ? const BorderSide(color: AppColors.ink, width: 2)
-              : const BorderSide(color: AppColors.inputBorder),
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: selected ? AppColors.primary : AppColors.border, width: selected ? 1.5 : 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -197,7 +195,7 @@ class _SportTile extends StatelessWidget {
                       child: Text(
                         modalidade.nome,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.display(19),
+                        style: AppText.body(16, weight: FontWeight.w600),
                       ),
                     ),
                     if (selected)

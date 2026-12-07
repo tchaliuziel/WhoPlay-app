@@ -9,6 +9,7 @@ import '../widgets/app_icons.dart';
 import '../widgets/async_view.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/match_card.dart';
 import 'game_detail_screen.dart';
 
 enum _Aba { disponiveis, historico, estatisticas }
@@ -73,6 +74,14 @@ class _GamesScreenState extends State<GamesScreen> {
           children: [
             Row(
               children: [
+                if (Navigator.of(context).canPop()) ...[
+                  CircleIconButton(
+                    semanticLabel: 'Voltar',
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const SvgIcon(AppIcon.back),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 const Expanded(child: ScreenTitle('Jogos')),
                 CircleIconButton(
                   semanticLabel: 'Atualizar',
@@ -230,7 +239,7 @@ class _GamesScreenState extends State<GamesScreen> {
                         Text('Assiduidade', style: AppText.body(16, weight: FontWeight.w700)),
                         Tag(
                           '${taxa.toStringAsFixed(0)}%',
-                          background: taxa >= 50 ? AppColors.lime : AppColors.chip,
+                          background: taxa >= 50 ? AppColors.primarySoft : AppColors.chip,
                           display: true,
                           fontSize: 16,
                         ),
@@ -263,57 +272,7 @@ class _JogoCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final completo = jogo.vagas <= 0;
-    final vagas = jogo.vagas == 1 ? '1 vaga' : '${jogo.vagas} vagas';
-    final detalhe = [
-      jogo.nivel,
-      jogo.formato,
-      if (jogo.distanciaKm != null) km(jogo.distanciaKm!),
-    ].where((t) => t.isNotEmpty).join(' · ');
-
-    return SurfaceCard(
-      radius: 18,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(jogo.modalidade, style: AppText.body(17, weight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(detalhe, style: AppText.body(14, color: AppColors.muted)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Tag(
-                jogo.euParticipo ? 'Inscrito' : (completo ? 'Completo' : vagas),
-                background: jogo.euParticipo || !completo ? AppColors.lime : AppColors.chip,
-                fontSize: 13,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _Info(icon: AppIcon.clock, texto: dataMedia(jogo.dataHora), destaque: true),
-          const SizedBox(height: 6),
-          _Info(icon: AppIcon.pin, texto: jogo.localNome),
-          const SizedBox(height: 6),
-          _Info(
-            icon: AppIcon.users,
-            texto: '${jogo.ocupados} de ${jogo.capacidade} jogadores'
-                '${jogo.preco > 0 ? ' · ${euros(jogo.preco)} por pessoa' : ''}',
-          ),
-          const SizedBox(height: 12),
-          AppButton.small(label: 'Ver jogo', onPressed: onTap),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => MatchCard(jogo: jogo, onTap: onTap);
 }
 
 class _HistoricoCard extends StatelessWidget {
@@ -352,7 +311,7 @@ class _HistoricoCard extends StatelessWidget {
               const SizedBox(width: 12),
               Tag(
                 presente ? 'Presente' : 'Por confirmar',
-                background: presente ? AppColors.lime : AppColors.chip,
+                background: presente ? AppColors.primarySoft : AppColors.chip,
                 fontSize: 13,
               ),
             ],
@@ -392,7 +351,7 @@ class _Estatistica extends StatelessWidget {
             child: SvgIcon(icon, size: 20, color: AppColors.primary),
           ),
           const SizedBox(height: 12),
-          Text(valor, style: AppText.display(28, letterSpacing: -0.5)),
+          Text(valor, style: AppText.display(22)),
           const SizedBox(height: 2),
           Text(titulo, style: AppText.body(14, color: AppColors.muted)),
         ],
@@ -403,15 +362,14 @@ class _Estatistica extends StatelessWidget {
 
 /// Linha com ícone de 16px, como "Disponível hoje 19:00 – 21:00" no mockup.
 class _Info extends StatelessWidget {
-  const _Info({required this.icon, required this.texto, this.destaque = false});
+  const _Info({required this.icon, required this.texto});
 
   final AppIcon icon;
   final String texto;
-  final bool destaque;
 
   @override
   Widget build(BuildContext context) {
-    final cor = destaque ? AppColors.primary : AppColors.muted;
+    const cor = AppColors.muted;
     return Row(
       children: [
         SvgIcon(icon, size: 16, color: cor),
@@ -419,7 +377,7 @@ class _Info extends StatelessWidget {
         Expanded(
           child: Text(
             texto,
-            style: AppText.body(14, weight: destaque ? FontWeight.w600 : FontWeight.w400, color: cor),
+            style: AppText.body(14, color: cor),
           ),
         ),
       ],
@@ -558,7 +516,7 @@ class _LinhaPresenca extends StatelessWidget {
           ),
           Tag(
             presente ? 'Presente' : 'Por confirmar',
-            background: presente ? AppColors.lime : AppColors.chip,
+            background: presente ? AppColors.primarySoft : AppColors.chip,
             fontSize: 13,
           ),
         ],

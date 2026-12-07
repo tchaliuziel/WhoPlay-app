@@ -6,6 +6,12 @@ abstract final class AppColors {
   static const ink = Color(0xFF10201A);
   static const muted = Color(0xFF55635C);
   static const primary = Color(0xFF1F7A4D);
+
+  /// Verde muito claro para fundos de destaque (chips ativos, ícones).
+  static const primarySoft = Color(0xFFE1EFE6);
+
+  /// Vermelho discreto para avisos e números por ver.
+  static const danger = Color(0xFFD64545);
   static const forest = Color(0xFF123D29);
   static const forestLight = Color(0xFF2C5A43);
   static const night = Color(0xFF0E1A14);
