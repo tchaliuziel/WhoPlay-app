@@ -195,6 +195,7 @@ class Participante {
     required this.nome,
     required this.organizador,
     required this.nivel,
+    this.validado = false,
   });
 
   factory Participante.fromJson(Map<String, dynamic> json) => Participante(
@@ -202,12 +203,63 @@ class Participante {
         nome: json['nome'] as String,
         organizador: _booleano(json['organizador']),
         nivel: json['nivel'] as String?,
+        validado: json['checkin_em'] != null,
       );
 
   final int id;
   final String nome;
   final bool organizador;
   final String? nivel;
+
+  /// O organizador já leu o QR Code (presença confirmada).
+  final bool validado;
+}
+
+/// Estado da partida: por_iniciar, a_decorrer, pausada, terminada.
+class Partida {
+  const Partida({this.estado = 'por_iniciar', this.duracaoMin, this.decorridoSeg = 0, this.motivo});
+
+  factory Partida.fromJson(Map<String, dynamic> json) => Partida(
+        estado: json['partida_estado'] as String? ?? 'por_iniciar',
+        duracaoMin: json['partida_duracao_min'] == null ? null : _inteiro(json['partida_duracao_min']),
+        decorridoSeg: _inteiro(json['partida_decorrido_seg']),
+        motivo: json['partida_motivo'] as String?,
+      );
+
+  final String estado;
+  final int? duracaoMin;
+
+  /// Segundos de jogo (sem pausas) no momento em que a API respondeu.
+  final int decorridoSeg;
+
+  /// Porque foi pausada (ex.: "Mudar de campo").
+  final String? motivo;
+
+  bool get porIniciar => estado == 'por_iniciar';
+  bool get aDecorrer => estado == 'a_decorrer';
+  bool get pausada => estado == 'pausada';
+  bool get terminada => estado == 'terminada';
+}
+
+/// Linha de GET /jogos/:id/presencas.
+class Presenca {
+  const Presenca({required this.id, required this.nome, required this.organizador, this.validadoEm});
+
+  factory Presenca.fromJson(Map<String, dynamic> json) => Presenca(
+        id: _inteiro(json['id']),
+        nome: json['nome'] as String? ?? '',
+        organizador: _booleano(json['organizador']),
+        validadoEm: json['checkin_em'] as String?,
+      );
+
+  final int id;
+  final String nome;
+  final bool organizador;
+
+  /// "2026-12-11 18:42:10" ou null se ainda não validou.
+  final String? validadoEm;
+
+  bool get validado => validadoEm != null;
 }
 
 class Jogo {
@@ -229,6 +281,11 @@ class Jogo {
     this.euParticipo = false,
     this.latitude,
     this.longitude,
+    this.campoId,
+    this.partida = const Partida(),
+    this.organizadorId,
+    this.estado = 'aberto',
+    this.euPresente = false,
   });
 
   factory Jogo.fromJson(Map<String, dynamic> json) => Jogo(
@@ -252,6 +309,11 @@ class Jogo {
         euParticipo: _booleano(json['eu_participo']),
         latitude: _duplo(json['latitude']),
         longitude: _duplo(json['longitude']),
+        campoId: json['campo_id'] == null ? null : _inteiro(json['campo_id']),
+        partida: Partida.fromJson(json),
+        organizadorId: json['organizador_id'] == null ? null : _inteiro(json['organizador_id']),
+        estado: json['estado'] as String? ?? 'aberto',
+        euPresente: _booleano(json['eu_presente']),
       );
 
   final int id;
@@ -271,6 +333,133 @@ class Jogo {
   final bool euParticipo;
   final double? latitude;
   final double? longitude;
+
+  /// Campo da lista onde se joga (null = outro local).
+  final int? campoId;
+
+  final Partida partida;
+
+  final int? organizadorId;
+
+  /// aberto · cancelado · terminado.
+  final String estado;
+
+  /// A minha presença já foi validada (só vem no painel de jogos).
+  final bool euPresente;
+
+  /// O organizador não tem QR Code: é ele que valida os outros.
+  bool organizadoPor(int? utilizadorId) =>
+      utilizadorId != null &&
+      (organizadorId == utilizadorId || participantes.any((p) => p.organizador && p.id == utilizadorId));
+}
+
+/// Horário de um dia (1 = segunda … 7 = domingo).
+class HorarioCampo {
+  const HorarioCampo({required this.diaSemana, required this.abre, required this.fecha});
+
+  factory HorarioCampo.fromJson(Map<String, dynamic> json) => HorarioCampo(
+        diaSemana: _inteiro(json['dia_semana']),
+        abre: json['abre'] as String,
+        fecha: json['fecha'] as String,
+      );
+
+  final int diaSemana;
+  final String abre;
+  final String fecha;
+}
+
+/// Campo ou local para praticar desporto.
+class Campo {
+  const Campo({
+    required this.id,
+    required this.nome,
+    required this.morada,
+    required this.localidade,
+    required this.tipo,
+    required this.piso,
+    required this.precoHora,
+    required this.modalidades,
+    required this.abertoAgora,
+    required this.estado,
+    this.latitude,
+    this.longitude,
+    this.telefone,
+    this.avaliacao,
+    this.descricao = '',
+    this.distanciaKm,
+    this.horarioHoje,
+    this.jogosMarcados = 0,
+    this.recomendado = false,
+    this.abertoNaData,
+    this.horarios = const [],
+    this.jogos = const [],
+  });
+
+  factory Campo.fromJson(Map<String, dynamic> json) => Campo(
+        id: _inteiro(json['id']),
+        nome: json['nome'] as String,
+        morada: json['morada'] as String? ?? '',
+        localidade: json['localidade'] as String? ?? '',
+        tipo: json['tipo'] as String? ?? '',
+        piso: json['piso'] as String? ?? '',
+        precoHora: _duplo(json['preco_hora']) ?? 0,
+        modalidades: [
+          for (final m in json['modalidades'] as List? ?? const [])
+            Modalidade(id: _inteiro((m as Map)['id']), nome: m['nome'] as String, descricao: ''),
+        ],
+        abertoAgora: _booleano(json['aberto_agora']),
+        estado: json['estado'] as String? ?? '',
+        latitude: _duplo(json['latitude']),
+        longitude: _duplo(json['longitude']),
+        telefone: json['telefone'] as String?,
+        avaliacao: _duplo(json['avaliacao']),
+        descricao: json['descricao'] as String? ?? '',
+        distanciaKm: _duplo(json['distancia_km']),
+        horarioHoje: json['horario_hoje'] as String?,
+        jogosMarcados: _inteiro(json['jogos_marcados']),
+        recomendado: _booleano(json['recomendado']),
+        abertoNaData: json['aberto_na_data'] == null ? null : _booleano(json['aberto_na_data']),
+        horarios: [
+          for (final h in json['horarios'] as List? ?? const [])
+            HorarioCampo.fromJson(Map<String, dynamic>.from(h as Map)),
+        ],
+        jogos: [
+          for (final j in json['jogos'] as List? ?? const [])
+            Jogo.fromJson(Map<String, dynamic>.from(j as Map)),
+        ],
+      );
+
+  final int id;
+  final String nome;
+  final String morada;
+  final String localidade;
+  final String tipo;
+  final String piso;
+  final double precoHora;
+  final List<Modalidade> modalidades;
+  final bool abertoAgora;
+
+  /// "Aberto · fecha às 23:00" / "Fechado · abre amanhã às 08:00"
+  final String estado;
+  final double? latitude;
+  final double? longitude;
+  final String? telefone;
+  final double? avaliacao;
+  final String descricao;
+  final double? distanciaKm;
+
+  /// "08:00 – 23:00" (null = fechado hoje)
+  final String? horarioHoje;
+  final int jogosMarcados;
+  final bool recomendado;
+
+  /// Só vem quando se pede a lista para uma data (criar jogo).
+  final bool? abertoNaData;
+  final List<HorarioCampo> horarios;
+  final List<Jogo> jogos;
+
+  /// Modalidade principal (para a foto e o ícone).
+  String get modalidadePrincipal => modalidades.isEmpty ? '' : modalidades.first.nome;
 }
 
 class Convite {

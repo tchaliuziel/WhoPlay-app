@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,11 +8,13 @@ import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatos.dart';
+import '../widgets/alinhacao.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/async_view.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/ilustracoes.dart';
+import '../widgets/painel_partida.dart';
 import 'checkin_screen.dart';
 import 'join_success_screen.dart';
 import 'scan_checkin_screen.dart';
@@ -27,10 +30,46 @@ class GameDetailScreen extends StatefulWidget {
 }
 
 class _GameDetailScreenState extends State<GameDetailScreen> {
-  late Future<Jogo> _jogo = Api.jogo(widget.jogoId);
+  late Future<Jogo> _jogo = _carregar();
+  Jogo? _ultimo; // última resposta: evita o "a carregar" nas atualizações
   bool _aEntrar = false;
+  Timer? _atualizar;
 
-  void _recarregar() => setState(() => _jogo = Api.jogo(widget.jogoId));
+  @override
+  void initState() {
+    super.initState();
+    // Mantém validações e o estado da partida em dia sem tocar em nada.
+    _atualizar = Timer.periodic(const Duration(seconds: 8), (_) => _recarregar());
+  }
+
+  @override
+  void dispose() {
+    _atualizar?.cancel();
+    super.dispose();
+  }
+
+  Future<Jogo> _carregar() async {
+    try {
+      final jogo = await Api.jogo(widget.jogoId);
+      if (mounted) setState(() => _ultimo = jogo);
+      return jogo;
+    } catch (_) {
+      // Numa atualização automática sem rede, fica o que já estava no ecrã.
+      if (_ultimo != null) return _ultimo!;
+      rethrow;
+    }
+  }
+
+  void _recarregar() => setState(() => _jogo = _carregar());
+
+  Future<void> _acaoPartida(String acao, {int? duracaoMin, String? motivo}) async {
+    try {
+      await Api.partida(widget.jogoId, acao, duracaoMin: duracaoMin, motivo: motivo);
+      _recarregar();
+    } on ApiException catch (erro) {
+      if (mounted) showInfo(context, erro.message);
+    }
+  }
 
   Future<void> _entrar(Jogo jogo) async {
     setState(() => _aEntrar = true);
@@ -59,6 +98,18 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       MaterialPageRoute(
         builder: (_) => ScanCheckInScreen(jogoId: jogo.id),
       ),
+    ).then((_) => _recarregar());
+  }
+
+  Widget _corpo(Jogo jogo) {
+    final souOrganizador = jogo.organizadoPor(Api.utilizadorId);
+    return _GameDetailBody(
+      jogo: jogo,
+      aEntrar: _aEntrar,
+      souOrganizador: souOrganizador,
+      onEnter: () => _entrar(jogo),
+      onScanCheckIn: () => _abrirLeitor(jogo),
+      onAcaoPartida: _acaoPartida,
     );
   }
 
@@ -68,23 +119,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       value: AppTheme.darkStatusIcons,
       child: Scaffold(
         appBar: AppBar(title: const Text('Jogo')),
-        body: AsyncView<Jogo>(
-          future: _jogo,
-          onRetry: _recarregar,
-          builder: (context, jogo) {
-            final souOrganizador = jogo.participantes.any(
-              (p) => p.organizador && p.id == Api.utilizadorId,
-            );
-
-            return _GameDetailBody(
-              jogo: jogo,
-              aEntrar: _aEntrar,
-              souOrganizador: souOrganizador,
-              onEnter: () => _entrar(jogo),
-              onScanCheckIn: () => _abrirLeitor(jogo),
-            );
-          },
-        ),
+        body: _ultimo != null
+            ? _corpo(_ultimo!)
+            : AsyncView<Jogo>(future: _jogo, onRetry: _recarregar, builder: (context, jogo) => _corpo(jogo)),
       ),
     );
   }
@@ -97,8 +134,10 @@ class _GameDetailBody extends StatelessWidget {
     required this.souOrganizador,
     required this.onEnter,
     required this.onScanCheckIn,
+    required this.onAcaoPartida,
   });
 
+  final AcaoPartida onAcaoPartida;
   final Jogo jogo;
   final bool aEntrar;
   final bool souOrganizador;
@@ -119,7 +158,8 @@ class _GameDetailBody extends StatelessWidget {
     } else {
       botao = 'Jogo cheio';
     }
-    final podeCarregar = !aEntrar && (jogo.euParticipo || jogo.vagas > 0);
+    final terminada = jogo.partida.terminada;
+    final podeCarregar = !terminada && !aEntrar && (jogo.euParticipo || jogo.vagas > 0);
 
     return Column(
       children: [
@@ -161,7 +201,9 @@ class _GameDetailBody extends StatelessWidget {
                     const Tag('Completo'),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+              PainelPartida(jogo: jogo, souOrganizador: souOrganizador, onAcao: onAcaoPartida),
+              if (souOrganizador || !jogo.partida.porIniciar) const SizedBox(height: 16),
               ListCard(
                 children: [
                   _Info(AppIcon.calendar, dataLonga(jogo.dataHora)),
@@ -170,6 +212,20 @@ class _GameDetailBody extends StatelessWidget {
                   _Info(AppIcon.users, '${jogo.ocupados} de ${jogo.capacidade} jogadores'),
                 ],
               ),
+              const SizedBox(height: 24),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(child: Text('Alinhamento', style: AppText.display(19, weight: FontWeight.w600))),
+                  Text(
+                    '${nomeFormato(jogo.modalidade, jogo.capacidade)} · ${jogo.ocupados}/${jogo.capacidade}',
+                    style: AppText.body(14, weight: FontWeight.w600, color: AppColors.muted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Alinhacao(jogo: jogo, onLivre: !jogo.euParticipo && jogo.vagas > 0 && !aEntrar ? onEnter : null),
               const SizedBox(height: 24),
               Text('Quem vai', style: AppText.display(19, weight: FontWeight.w600)),
               const SizedBox(height: 10),
@@ -180,6 +236,7 @@ class _GameDetailBody extends StatelessWidget {
                       avatar: FaceAvatar(p.nome, size: 40, fotoUrl: p.id == Api.utilizadorId ? Api.minhaFoto : null),
                       nome: p.id == Api.utilizadorId ? '${p.nome} (tu)' : p.nome,
                       detalhe: [if (p.organizador) 'Organizador', if (p.nivel != null) p.nivel!].join(' · '),
+                      validado: p.validado && !p.organizador,
                     ),
                   for (var k = 0; k < externos; k++)
                     const _Pessoa(
@@ -214,7 +271,9 @@ class _GameDetailBody extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      jogo.euParticipo
+                      souOrganizador
+                          ? 'És o organizador: não precisas de QR Code. Valida o QR Code de cada participante quando chegar.'
+                          : jogo.euParticipo
                           ? 'Já estás neste jogo. Mostra o teu QR Code ao organizador quando chegares.'
                           : 'O organizador é avisado quando entrares. Chega 10 minutos antes para aquecer.',
                       style: AppText.body(13, color: AppColors.muted, height: 1.4),
@@ -233,22 +292,15 @@ class _GameDetailBody extends StatelessWidget {
           ),
           child: Column(
             children: [
-              CtaButton(
-                label: botao,
-                aCarregar: aEntrar,
-                onPressed: podeCarregar ? onEnter : null,
-              ),
-              if (souOrganizador) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: onScanCheckIn,
-                    icon: const SvgIcon(AppIcon.scan, size: 20),
-                    label: const Text('Validar QR Code dos participantes'),
-                  ),
+              // O organizador não tem QR Code: o botão principal é o leitor.
+              if (souOrganizador && !terminada)
+                CtaButton(label: 'Validar QR Code dos participantes', onPressed: onScanCheckIn)
+              else
+                CtaButton(
+                  label: terminada ? 'Partida terminada' : botao,
+                  aCarregar: aEntrar,
+                  onPressed: podeCarregar ? onEnter : null,
                 ),
-              ],
             ],
           ),
         ),
@@ -270,7 +322,7 @@ class _Info extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          SvgIcon(icone, size: 20, color: AppColors.muted),
+          SvgIcon(icone, size: 20, color: AppColors.primary),
           const SizedBox(width: 12),
           Expanded(child: Text(texto, style: AppText.body(15))),
           if (detalhe != null) Text(detalhe!, style: AppText.body(13, color: AppColors.muted)),
@@ -281,11 +333,12 @@ class _Info extends StatelessWidget {
 }
 
 class _Pessoa extends StatelessWidget {
-  const _Pessoa({required this.avatar, required this.nome, required this.detalhe});
+  const _Pessoa({required this.avatar, required this.nome, required this.detalhe, this.validado = false});
 
   final Widget avatar;
   final String nome;
   final String detalhe;
+  final bool validado;
 
   @override
   Widget build(BuildContext context) {
@@ -304,6 +357,19 @@ class _Pessoa extends StatelessWidget {
               ],
             ),
           ),
+          if (validado)
+            Container(
+              padding: const EdgeInsets.fromLTRB(6, 3, 9, 3),
+              decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(20)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.check_circle_rounded, size: 15, color: AppColors.primary),
+                  const SizedBox(width: 4),
+                  Text('Validado', style: AppText.body(12, weight: FontWeight.w600, color: AppColors.primary)),
+                ],
+              ),
+            ),
         ],
       ),
     );
