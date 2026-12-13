@@ -97,6 +97,162 @@ existem nos outros. Na primeira vez, cria uma conta em "Criar conta".
 
 5. Correr a app: `flutter pub get` e depois `flutter run -d chrome`.
 
+## Base de dados na Azure (`backend/`)
+
+Em vez de cada pessoa ter a base de dados no seu XAMPP, o grupo pode partilhar **uma só**
+base de dados na **Azure Database for MySQL – Flexible Server**. O backend continua igual
+(MySQL + `mysql2`); só muda o `.env`.
+
+### 1. Criar o servidor (portal da Azure, uma vez por grupo)
+
+1. Em <https://portal.azure.com> → **Criar um recurso** → *Azure Database for MySQL* →
+   **Servidor flexível**.
+2. Preencher:
+   - Grupo de recursos: `whoplay` (novo)
+   - Nome do servidor: por exemplo `whoplay-db` (fica `whoplay-db.mysql.database.azure.com`)
+   - Região: *West Europe* (ou a mais próxima)
+   - Versão do MySQL: **8.0**
+   - Tipo de carga: **Para projetos de desenvolvimento** → escalão *Burstable B1ms*
+     (incluído na conta gratuita / Azure for Students durante 12 meses)
+   - Autenticação: **Apenas MySQL** → utilizador `whoplayadmin` + palavra-passe forte
+3. **Rede**: *Acesso público* → **Adicionar endereço IP do cliente atual** (cada pessoa do
+   grupo tem de adicionar o seu IP em *Rede* → *Regras de firewall*).
+4. **Rever + criar** (demora ~5 minutos).
+
+### 2. Ligar o backend à Azure
+
+No `backend/.env` (copiado do `.env.example`):
+
+```env
+DB_HOST=whoplay-db.mysql.database.azure.com
+DB_PORT=3306
+DB_USER=whoplayadmin
+DB_PASSWORD=a-palavra-passe-que-escolheram
+DB_NAME=whoplay
+DB_SSL=true
+```
+
+Testar a ligação:
+
+```bash
+cd backend
+npm run db:testar
+```
+
+### 3. Enviar as tabelas e os dados (só uma pessoa, uma vez)
+
+Base de dados nova, com os dados de exemplo:
+
+```bash
+cd backend
+npm run db:importar -- ../database/schema.sql ../database/seed.sql
+```
+
+Ou, para levar os dados atuais do XAMPP, exportar primeiro a base `whoplay` no phpMyAdmin
+(**Exportar** → SQL) e importar esse ficheiro:
+
+```bash
+npm run db:importar -- C:/Users/<nome>/Downloads/whoplay.sql
+```
+
+Depois é só `npm start`: a API passa a usar a Azure e todos veem os mesmos utilizadores,
+jogos e convites.
+
+**Problemas comuns**
+- `ETIMEDOUT` / `ECONNREFUSED` → falta o teu IP nas regras de firewall do servidor.
+- `connections using insecure transport are prohibited` → falta `DB_SSL=true`.
+- `ER_ACCESS_DENIED_ERROR` → utilizador/palavra-passe errados.
+- Para voltar ao XAMPP basta repor `DB_HOST=localhost`, `DB_USER=root`, `DB_PASSWORD=`
+  e `DB_SSL=false`.
+- O `.env` tem a palavra-passe da Azure: **nunca** o enviem para o GitHub (já está no
+  `.gitignore`); partilhem-na por mensagem privada.
+
+## API na Azure + app nos telemóveis (apresentação)
+
+Com a base de dados na Azure, falta pôr também a **API** na Azure. Assim qualquer
+telemóvel, com Wi-Fi ou dados móveis, usa a mesma base de dados sem o PC estar ligado.
+
+```text
+Telemóvel A ─┐
+Telemóvel B ─┼─ HTTPS ─▶ Azure App Service (API Node) ─ TLS ─▶ Azure MySQL
+Telemóvel C ─┘
+```
+
+### 4. Deixar a API chegar à base de dados
+
+No portal, no servidor MySQL → **Rede** → marcar
+**"Permitir acesso público de qualquer serviço do Azure…"** → Guardar.
+
+### 5. Criar a Web App (portal, uma vez)
+
+**Criar um recurso** → **Aplicação Web**:
+- Grupo de recursos: `whoplay` (o mesmo da base de dados)
+- Nome: `whoplay-api` (fica `https://whoplay-api.azurewebsites.net`; se estiver ocupado,
+  escolham outro e usem-no nos passos seguintes)
+- Publicar: **Código** · Pilha de runtime: **Node 22 LTS** · Sistema operativo: **Linux**
+- Região: a **mesma** da base de dados (se a Azure for Students recusar a região,
+  experimentem *North Europe* ou *Sweden Central* nos dois recursos)
+- Plano: **Gratuito F1** → **Rever + criar**
+
+Depois, na Web App → **Definições** → **Variáveis de ambiente** → adicionar (iguais ao
+`.env`, **exceto** `PORT`, que a Azure define sozinha):
+
+| Nome | Valor |
+| --- | --- |
+| `DB_HOST` | `whoplay-db.mysql.database.azure.com` |
+| `DB_PORT` | `3306` |
+| `DB_USER` | `whoplayadmin` |
+| `DB_PASSWORD` | a palavra-passe |
+| `DB_NAME` | `whoplay` |
+| `DB_SSL` | `true` |
+| `JWT_SECRET` | um texto comprido e aleatório |
+| `JWT_EXPIRES_IN` | `7d` |
+| `SCM_DO_BUILD_DURING_DEPLOYMENT` | `true` (a Azure corre o `npm install`) |
+
+Em **Configuração** → **Comando de arranque**: `npm start`.
+
+### 6. Enviar o código da API
+
+Instalar a Azure CLI (uma vez) e iniciar sessão:
+
+```powershell
+winget install -e --id Microsoft.AzureCLI
+az login
+```
+
+Na pasta `backend`, criar um zip **sem** `node_modules` e **sem** `.env`, e enviá-lo:
+
+```powershell
+cd backend
+Compress-Archive -Force -Path src, scripts, package.json, package-lock.json -DestinationPath ..\api.zip
+az webapp deploy --resource-group whoplay --name whoplay-api --src-path ..\api.zip --type zip
+```
+
+Testar no browser: `https://whoplay-api.azurewebsites.net/saude` deve responder
+`{"api":"ok","base_de_dados":"ok"}`. Sempre que mudarem o backend, repitam o passo 6.
+
+### 7. Gerar o APK para os telemóveis
+
+```powershell
+flutter build apk --release --dart-define=API_URL=https://whoplay-api.azurewebsites.net
+```
+
+O ficheiro fica em `build/app/outputs/flutter-apk/app-release.apk`. Copiem-no para cada
+telemóvel (cabo, Google Drive, WhatsApp…) e instalem-no, aceitando "instalar apps de
+fontes desconhecidas".
+
+### No dia da apresentação
+
+- **10 minutos antes**, abram `…/saude` no browser. No plano F1 a API "adormece" quando
+  não é usada e o primeiro pedido pode demorar ~20 s.
+- Criem as contas de demonstração antes e testem com 2 telemóveis.
+- **Plano B** (sem internet): API e XAMPP no PC, telemóveis no hotspot do PC e um APK
+  feito com `--dart-define=API_URL=http://<IP-do-PC>:3000`. Isto exige
+  `android:usesCleartextTraffic="true"` no `AndroidManifest.xml` e a porta 3000 aberta
+  na firewall do Windows.
+- **Depois da apresentação**, **parem** o servidor MySQL no portal (botão *Parar*) para
+  não gastarem crédito.
+
 ## Funcionalidades simuladas
 
 Tudo o resto ainda funciona **sem servidor**: em `lib/services/api.dart` os jogadores,

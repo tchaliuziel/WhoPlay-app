@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import '../services/api.dart';
+import '../services/localizacao.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_icons.dart';
@@ -31,8 +32,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _aGuardar = true);
     try {
       await Api.atualizarModalidades(_selected.toList());
-      // Localização provisória (centro de Lisboa) até haver GPS (pacote geolocator).
-      await Api.atualizarPerfil({'localidade': 'Lisboa', 'latitude': 38.7223, 'longitude': -9.1393});
+      // Localização real (GPS + nome do sítio). Se o utilizador recusar ou
+      // não houver GPS, fica o centro de Lisboa e pode mudar depois no perfil.
+      try {
+        await Localizacao.atualizarPerfil();
+      } catch (_) {
+        const l = Localizacao.lisboa;
+        await Api.atualizarPerfil({'localidade': l.nome, 'latitude': l.latitude, 'longitude': l.longitude});
+      }
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const HomeShell(initialTab: HomeShell.profileTab)),
@@ -62,7 +69,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 28),
               Text(
                 'Que desportos queres jogar?',
-                style: AppText.display(30, letterSpacing: -0.6, height: 1.12),
+                style: AppText.display(26),
               ),
               const SizedBox(height: 8),
               Text(
@@ -93,7 +100,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 24),
               const Spacer(),
               Text(
-                '$countLabel · a seguir: nível e disponibilidade',
+                '$countLabel · nível e horários definem-se no perfil',
                 textAlign: TextAlign.center,
                 style: AppText.body(14, color: AppColors.muted),
               ),
@@ -167,12 +174,10 @@ class _SportTile extends StatelessWidget {
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? AppColors.lime : AppColors.white,
+        color: selected ? AppColors.primarySoft : AppColors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: selected
-              ? const BorderSide(color: AppColors.ink, width: 2)
-              : const BorderSide(color: AppColors.inputBorder),
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: selected ? AppColors.primary : AppColors.border, width: selected ? 1.5 : 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -190,7 +195,7 @@ class _SportTile extends StatelessWidget {
                       child: Text(
                         modalidade.nome,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.display(19),
+                        style: AppText.body(16, weight: FontWeight.w600),
                       ),
                     ),
                     if (selected)

@@ -21,7 +21,9 @@ class ApiException implements Exception {
 
 /// Serviço de comunicação com a API WhoPlay.
 abstract final class Api {
-  /// Para um telemóvel real:
+  /// Para um telemóvel real (API na Azure):
+  /// flutter build apk --release --dart-define=API_URL=https://whoplay-api.azurewebsites.net
+  /// Ou com a API no PC, na mesma rede Wi-Fi:
   /// flutter run --dart-define=API_URL=http://192.168.1.10:3000
   static const _urlDefinido = String.fromEnvironment('API_URL');
 
@@ -76,7 +78,9 @@ abstract final class Api {
         _ => throw ArgumentError('Método HTTP não suportado: $metodo'),
       };
 
-      resposta = await pedido.timeout(const Duration(seconds: 10));
+      // 30 s: no plano gratuito da Azure, o primeiro pedido acorda a API
+      // e pode demorar mais do que o normal.
+      resposta = await pedido.timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw const ApiException('O servidor demorou demasiado a responder.');
     } on http.ClientException {
@@ -86,7 +90,18 @@ abstract final class Api {
     }
 
     final texto = utf8.decode(resposta.bodyBytes);
-    final dados = texto.isEmpty ? null : jsonDecode(texto);
+    final dynamic dados;
+
+    try {
+      dados = texto.isEmpty ? null : jsonDecode(texto);
+    } on FormatException {
+      // Ex.: uma página HTML "Cannot POST" quando está a correr outra API.
+      throw ApiException(
+        'Resposta inesperada do servidor (Erro ${resposta.statusCode}). '
+        'Confirma que a API do backend está a correr.',
+        resposta.statusCode,
+      );
+    }
 
     if (resposta.statusCode >= 400) {
       final mensagem = dados is Map && dados['erro'] is String
@@ -129,6 +144,11 @@ abstract final class Api {
             horaFim: item['hora_fim'] as String,
           ),
       ],
+      latitude: (json['latitude'] as num?)?.toDouble() ??
+          double.tryParse(json['latitude']?.toString() ?? ''),
+      longitude: (json['longitude'] as num?)?.toDouble() ??
+          double.tryParse(json['longitude']?.toString() ?? ''),
+      fotoVersao: (json['foto_versao'] as num?)?.toInt(),
     );
   }
 
@@ -209,6 +229,67 @@ abstract final class Api {
 
     _perfil = _perfilDaApi(dados);
     return _perfil;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fotografia de perfil
+  // ---------------------------------------------------------------------------
+
+  /// Endereço da foto de um jogador (null se não tiver).
+  static String? fotoUrl(int id, int? versao) =>
+      versao == null ? null : '$baseUrl/fotos/$id?v=$versao';
+
+  /// Foto do utilizador com sessão iniciada.
+  static String? get minhaFoto =>
+      autenticado ? fotoUrl(_utilizadorId!, _perfil.fotoVersao) : null;
+
+  /// PUT /perfil/foto — envia os bytes da imagem (JPG, PNG ou WebP).
+  static Future<void> enviarFoto(Uint8List bytes, {String tipo = 'image/jpeg'}) async {
+    await _pedidoBruto('PUT', '/perfil/foto', bytes: bytes, tipo: tipo);
+    await perfil();
+  }
+
+  /// DELETE /perfil/foto.
+  static Future<void> apagarFoto() async {
+    await _pedidoBruto('DELETE', '/perfil/foto');
+    await perfil();
+  }
+
+  static Future<void> _pedidoBruto(
+    String metodo,
+    String caminho, {
+    Uint8List? bytes,
+    String? tipo,
+  }) async {
+    if (!autenticado) {
+      throw const ApiException('Falta saber quem és. Entra outra vez.');
+    }
+    final uri = Uri.parse('$baseUrl$caminho');
+    final cabecalhos = {
+      'Authorization': 'Bearer $_token',
+      if (tipo != null) 'Content-Type': tipo,
+    };
+    final http.Response resposta;
+    try {
+      resposta = await (metodo == 'DELETE'
+              ? http.delete(uri, headers: cabecalhos)
+              : http.put(uri, headers: cabecalhos, body: bytes))
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const ApiException('O servidor demorou demasiado a responder.');
+    } on http.ClientException {
+      throw const ApiException('Não foi possível ligar ao servidor. A API está a correr?');
+    }
+    if (resposta.statusCode >= 400) {
+      String mensagem = 'Erro ${resposta.statusCode}';
+      try {
+        final dados = jsonDecode(utf8.decode(resposta.bodyBytes));
+        if (dados is Map && dados['erro'] is String) mensagem = dados['erro'] as String;
+      } on FormatException {
+        // Mantém a mensagem genérica.
+      }
+      throw ApiException(mensagem, resposta.statusCode);
+    }
   }
 
   /// PUT /perfil.
@@ -335,6 +416,31 @@ abstract final class Api {
   }
 
   // ---------------------------------------------------------------------------
+  // Campos e locais
+  // ---------------------------------------------------------------------------
+
+  /// GET /campos — os mais perto primeiro. Com [data], cada campo diz se está
+  /// aberto a essa hora (`abertoNaData`).
+  static Future<List<Campo>> campos({int? modalidadeId, bool soAbertos = false, DateTime? data}) async {
+    if (!autenticado) throw const ApiException('Inicia sessão para ver os campos.');
+    final parametros = <String, String>{
+      if (modalidadeId != null) 'modalidade': '$modalidadeId',
+      if (soAbertos) 'aberto': '1',
+      if (data != null) 'data': data.toIso8601String().substring(0, 16),
+    };
+    final query = parametros.isEmpty ? '' : '?${Uri(queryParameters: parametros).query}';
+    final dados = await _pedido('GET', '/campos$query') as List;
+    return [for (final item in dados) Campo.fromJson(Map<String, dynamic>.from(item as Map))];
+  }
+
+  /// GET /campos/:id — com horário semanal e próximos jogos.
+  static Future<Campo> campo(int id) async {
+    if (!autenticado) throw const ApiException('Inicia sessão para ver o campo.');
+    final dados = await _pedido('GET', '/campos/$id') as Map<String, dynamic>;
+    return Campo.fromJson(dados);
+  }
+
+  // ---------------------------------------------------------------------------
   // Jogos (API + MySQL)
   // ---------------------------------------------------------------------------
 
@@ -354,6 +460,19 @@ abstract final class Api {
       for (final item in dados)
         Jogo.fromJson(Map<String, dynamic>.from(item as Map)),
     ];
+  }
+
+  /// GET /jogos/painel — a aba Jogos: a decorrer, próximos e o meu histórico.
+  static Future<({List<Jogo> aDecorrer, List<Jogo> proximos, List<Jogo> historico})> painelJogos() async {
+    if (!autenticado) {
+      throw const ApiException('Inicia sessão para consultar os jogos.');
+    }
+    final dados = await _pedido('GET', '/jogos/painel') as Map<String, dynamic>;
+    List<Jogo> lista(String chave) => [
+          for (final item in dados[chave] as List? ?? const [])
+            Jogo.fromJson(Map<String, dynamic>.from(item as Map)),
+        ];
+    return (aDecorrer: lista('a_decorrer'), proximos: lista('proximos'), historico: lista('historico'));
   }
 
   /// GET /jogos/historico.
@@ -445,6 +564,9 @@ abstract final class Api {
     required int capacidade,
     required int vagasAbertas,
     required double preco,
+    double? latitude,
+    double? longitude,
+    int? campoId,
   }) async {
     if (!autenticado) {
       throw const ApiException('Inicia sessão para criar um jogo.');
@@ -474,6 +596,9 @@ abstract final class Api {
         'capacidade': capacidade,
         'vagas_abertas': vagasAbertas,
         'preco': preco,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        if (campoId != null) 'campo_id': campoId,
       },
     ) as Map<String, dynamic>;
 
@@ -512,6 +637,24 @@ abstract final class Api {
       'GET',
       '/jogos/$jogoId/checkin',
     ) as Map<String, dynamic>;
+  }
+
+  /// GET /jogos/:id/presencas — só o organizador.
+  static Future<List<Presenca>> presencas(int jogoId) async {
+    final dados = await _pedido('GET', '/jogos/$jogoId/presencas') as Map<String, dynamic>;
+    return [
+      for (final item in dados['participantes'] as List? ?? const [])
+        Presenca.fromJson(Map<String, dynamic>.from(item as Map)),
+    ];
+  }
+
+  /// POST /jogos/:id/partida — iniciar, pausar, retomar ou terminar.
+  static Future<void> partida(int jogoId, String acao, {int? duracaoMin, String? motivo}) async {
+    await _pedido('POST', '/jogos/$jogoId/partida', corpo: {
+      'acao': acao,
+      if (duracaoMin != null) 'duracao_min': duracaoMin,
+      if (motivo != null && motivo.isNotEmpty) 'motivo': motivo,
+    });
   }
 
   /// POST /jogos/checkin.

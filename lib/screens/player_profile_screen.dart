@@ -5,190 +5,189 @@ import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatos.dart';
+import '../widgets/animacoes.dart';
 import '../widgets/app_icons.dart';
-import '../widgets/buttons.dart';
+import '../widgets/convidar.dart';
 import '../widgets/common.dart';
+import '../widgets/ilustracoes.dart';
 
 /// 05 Perfil do jogador. Devolve `true` ao fazer pop se o convite foi enviado.
-class PlayerProfileScreen extends StatefulWidget {
+class PlayerProfileScreen extends StatelessWidget {
   const PlayerProfileScreen({super.key, required this.jogador, required this.modalidadeId});
 
   final Jogador jogador;
   final int modalidadeId;
 
   @override
-  State<PlayerProfileScreen> createState() => _PlayerProfileScreenState();
-}
-
-class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
-  bool _aEnviar = false;
-
-  Future<void> _enviarConvite() async {
-    setState(() => _aEnviar = true);
-    try {
-      await Api.enviarConvite(
-        jogadorId: widget.jogador.id,
-        modalidadeId: widget.modalidadeId,
-        dataHora: inicioConvite(widget.jogador.disponivelHoje),
-      );
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiException catch (erro) {
-      if (mounted) showInfo(context, erro.message);
-    } finally {
-      if (mounted) setState(() => _aEnviar = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final jogador = widget.jogador;
-    final avaliacao = jogador.avaliacao;
+    final j = jogador;
+    final avaliacao = j.avaliacao;
+    final linha = [
+      if (avaliacao != null) avaliacao.toStringAsFixed(1).replaceAll('.', ','),
+      '${j.modalidade} ${j.nivel.toLowerCase()}',
+    ].join(' · ');
+
     return AnnotatedRegion(
       value: AppTheme.darkStatusIcons,
       child: Scaffold(
-        body: FillScrollView(
-          padding: EdgeInsets.fromLTRB(20, topInset(context, 48), 20, 28 + bottomInset(context)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: CircleIconButton(
-                  semanticLabel: 'Voltar',
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const SvgIcon(AppIcon.back),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
+        appBar: AppBar(),
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                 children: [
-                  Avatar(jogador.inicial, size: 72, fontSize: 30),
-                  const SizedBox(width: 16),
-                  Expanded(
+                  Center(child: FaceAvatar(j.nome, size: 88, fotoUrl: Api.fotoUrl(j.id, j.fotoVersao))),
+                  const SizedBox(height: 12),
+                  Text(j.nome, textAlign: TextAlign.center, style: AppText.display(24)),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (avaliacao != null) ...[
+                        const SvgIcon(AppIcon.star, size: 16, color: Color(0xFFE0A400)),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(child: Text(linha, style: AppText.body(14, color: AppColors.muted))),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  SurfaceCard(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        children: [
+                          _Stat(valor: '${j.compatibilidade}%', rotulo: 'compatível', destaque: true),
+                          const VerticalDivider(width: 1),
+                          _Stat(valor: j.nivel, rotulo: 'nível'),
+                          const VerticalDivider(width: 1),
+                          _Stat(valor: km(j.distanciaKm), rotulo: 'de distância'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _Bloco(
+                    titulo: 'Porque combinam',
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(jogador.nome, style: AppText.display(28, letterSpacing: -0.5)),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${jogador.modalidade} · ${jogador.nivel} · ${km(jogador.distanciaKm)}',
-                          style: AppText.body(15, color: AppColors.muted),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const SvgIcon(AppIcon.star, size: 16, strokeWidth: 1.5),
-                            const SizedBox(width: 5),
-                            Text(
-                              avaliacao == null
-                                  ? 'Sem avaliações'
-                                  : '${avaliacao.toString().replaceAll('.', ',')} de avaliação',
-                              style: AppText.body(15, weight: FontWeight.w700),
-                            ),
-                          ],
+                        for (final (k, c) in j.criterios.indexed) ...[
+                          if (k > 0) const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(child: Text(c.nome, style: AppText.body(14))),
+                              Text('${c.pontos}/${c.maximo}', style: AppText.body(13, color: AppColors.muted)),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          BarraAnimada(valor: c.maximo == 0 ? 0 : c.pontos / c.maximo),
+                        ],
+                        if (j.criterios.isEmpty)
+                          Text('Sem detalhes de compatibilidade.', style: AppText.body(14, color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _Bloco(
+                    titulo: 'Disponibilidade',
+                    child: Row(
+                      children: [
+                        SvgIcon(AppIcon.clock, size: 20, color: j.disponivelHoje != null ? AppColors.primary : AppColors.muted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            j.disponivelHoje != null
+                                ? 'Livre hoje, ${j.disponivelHoje}'
+                                : 'Hoje não está livre. Envia um convite e combinem outro dia.',
+                            style: AppText.body(14),
+                          ),
                         ),
                       ],
                     ),
                   ),
+                  if (j.objetivo.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _Bloco(
+                      titulo: 'Objetivo',
+                      child: Text(j.objetivo, style: AppText.body(14, height: 1.4)),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 16),
-              _CompatibilityCard(jogador: jogador),
-              const SizedBox(height: 16),
-              ListCard(
-                children: [
-                  _InfoRow('Disponível hoje', jogador.disponivelHoje ?? '—'),
-                  _InfoRow('Objetivo', jogador.objetivo),
-                ],
+            ),
+            Container(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.paddingOf(context).bottom),
+              decoration: const BoxDecoration(
+                color: AppColors.background,
+                border: Border(top: BorderSide(color: AppColors.border)),
               ),
-              const SizedBox(height: 16),
-              const Spacer(),
-              AppButton(
-                label: _aEnviar ? 'A enviar…' : 'Enviar convite',
-                onPressed: _aEnviar ? null : _enviarConvite,
+              child: InviteButton(
+                jogador: j,
+                modalidadeId: modalidadeId,
+                grande: true,
+                rotulo: 'Convidar para ${j.modalidade.toLowerCase()}',
+                onEnviado: () => Future.delayed(const Duration(milliseconds: 900), () {
+                  if (context.mounted) Navigator.of(context).pop(true);
+                }),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _CompatibilityCard extends StatelessWidget {
-  const _CompatibilityCard({required this.jogador});
+class _Stat extends StatelessWidget {
+  const _Stat({required this.valor, required this.rotulo, this.destaque = false});
 
-  final Jogador jogador;
+  final String valor;
+  final String rotulo;
+  final bool destaque;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: AppColors.forest, borderRadius: BorderRadius.circular(20)),
+    return Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                'Compatibilidade contigo',
-                style: AppText.body(15, weight: FontWeight.w600, color: AppColors.white),
-              ),
-              Text(
-                '${jogador.compatibilidade}%',
-                style: AppText.display(44, weight: FontWeight.w800, color: AppColors.lime, height: 1),
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(valor,
+                  maxLines: 1,
+                  style: AppText.body(17, weight: FontWeight.w600, color: destaque ? AppColors.primary : AppColors.ink)),
+            ),
           ),
-          for (final criterio in jogador.criterios) ...[
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(criterio.nome, style: AppText.body(14, color: AppColors.white)),
-                Text(
-                  '${criterio.pontos} / ${criterio.maximo}',
-                  style: AppText.body(14, weight: FontWeight.w700, color: AppColors.white),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            ThinBar(
-              value: criterio.pontos / criterio.maximo,
-              color: AppColors.lime,
-              track: AppColors.forestLight,
-            ),
-          ],
+          const SizedBox(height: 2),
+          Text(rotulo, style: AppText.body(12, color: AppColors.muted)),
         ],
       ),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
+class _Bloco extends StatelessWidget {
+  const _Bloco({required this.titulo, required this.child});
 
-  final String label;
-  final String value;
+  final String titulo;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(label, style: AppText.body(15, color: AppColors.muted)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: AppText.body(15, weight: FontWeight.w700),
-            ),
-          ),
+          Text(titulo, style: AppText.body(15, weight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          child,
         ],
       ),
     );

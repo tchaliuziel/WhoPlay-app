@@ -5,6 +5,7 @@ import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatos.dart';
+import '../widgets/app_icons.dart';
 import '../widgets/async_view.dart';
 import '../widgets/common.dart';
 
@@ -108,7 +109,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       label: Text(texto),
       selected: ativo,
       onSelected: (_) => _alterarFiltro(valor),
-      selectedColor: AppColors.lime,
+      selectedColor: AppColors.primarySoft,
       backgroundColor: AppColors.chip,
       labelStyle: AppText.body(
         13,
@@ -158,35 +159,31 @@ class _HistoryCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   jogo['modalidade']?.toString() ?? 'Jogo',
-                  style: AppText.body(18, weight: FontWeight.w800),
+                  style: AppText.body(17, weight: FontWeight.w600),
                 ),
               ),
               Tag(
                 estadoTexto,
                 background: estado == 'cancelado'
                     ? AppColors.chip
-                    : AppColors.lime,
-                radius: 12,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
+                    : AppColors.primarySoft,
+                foreground: estado == 'cancelado' ? AppColors.ink : AppColors.primary,
               ),
             ],
           ),
           const SizedBox(height: 12),
           _HistoryInfo(
-            icon: Icons.calendar_today_outlined,
+            icon: AppIcon.calendar,
             text: diaHora(data),
           ),
           const SizedBox(height: 8),
           _HistoryInfo(
-            icon: Icons.location_on_outlined,
+            icon: AppIcon.pin,
             text: jogo['local_nome']?.toString() ?? 'Local não indicado',
           ),
           const SizedBox(height: 8),
           _HistoryInfo(
-            icon: Icons.person_outline,
+            icon: AppIcon.user,
             text: papel == 'organizador'
                 ? 'Organizaste este jogo'
                 : 'Participaste neste jogo',
@@ -217,14 +214,14 @@ class _HistoryInfo extends StatelessWidget {
     required this.text,
   });
 
-  final IconData icon;
+  final AppIcon icon;
   final String text;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 17, color: AppColors.muted),
+        SvgIcon(icon, size: 17, color: AppColors.muted),
         const SizedBox(width: 8),
         Expanded(
           child: Text(

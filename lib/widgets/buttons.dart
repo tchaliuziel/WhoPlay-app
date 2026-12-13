@@ -10,9 +10,9 @@ class AppButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.outlined = false,
-    this.height = 56,
-    this.radius = 14,
-    this.fontSize = 17,
+    this.height = 52,
+    this.radius = 12,
+    this.fontSize = 16,
     this.foreground,
     this.expand = true,
     this.horizontalPadding = 0,
@@ -26,8 +26,8 @@ class AppButton extends StatelessWidget {
     this.outlined = false,
     this.foreground,
   })  : height = 44,
-        radius = 12,
-        fontSize = 15,
+        radius = 10,
+        fontSize = 14,
         expand = true,
         horizontalPadding = 0;
 
@@ -38,9 +38,9 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.foreground,
   })  : outlined = true,
-        height = 44,
-        radius = 22,
-        fontSize = 15,
+        height = 40,
+        radius = 20,
+        fontSize = 14,
         expand = false,
         horizontalPadding = 18;
 
@@ -65,7 +65,7 @@ class AppButton extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
-          side: outlined ? BorderSide(color: fg, width: 1.5) : BorderSide.none,
+          side: outlined ? const BorderSide(color: AppColors.inputBorder) : BorderSide.none,
         ),
         child: InkWell(
           onTap: onPressed,
@@ -75,7 +75,7 @@ class AppButton extends StatelessWidget {
               widthFactor: expand ? null : 1,
               child: Text(
                 label,
-                style: AppText.body(fontSize, weight: FontWeight.w700, color: fg),
+                style: AppText.body(fontSize, weight: FontWeight.w600, color: fg),
               ),
             ),
           ),
@@ -117,6 +117,64 @@ class CircleIconButton extends StatelessWidget {
           onTap: onPressed,
           child: SizedBox(width: 44, height: 44, child: Center(child: child)),
         ),
+      ),
+    );
+  }
+}
+
+/// Botão principal: retângulo verde cheio com o texto ao centro, como nas
+/// apps habituais. Mostra um indicador enquanto `aCarregar`.
+class CtaButton extends StatelessWidget {
+  const CtaButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.aCarregar = false,
+    this.cor = AppColors.primary,
+    this.trailing,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool aCarregar;
+  final Color cor;
+
+  /// Informação extra à direita do texto (ex.: "1 vaga").
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: aCarregar ? null : onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: cor,
+          foregroundColor: AppColors.white,
+          disabledBackgroundColor: cor.withValues(alpha: aCarregar ? 0.85 : 0.45),
+          disabledForegroundColor: AppColors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          elevation: 0,
+          textStyle: AppText.body(16, weight: FontWeight.w600),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+        ),
+        child: aCarregar
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.white),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 10),
+                    trailing!,
+                  ],
+                ],
+              ),
       ),
     );
   }

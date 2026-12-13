@@ -69,6 +69,18 @@ CREATE TABLE disponibilidades (
 ) ENGINE=InnoDB;
 
 -- -------------------------------------------------------------
+-- 4b. Fotografia de perfil (uma por utilizador, guardada na BD)
+-- -------------------------------------------------------------
+CREATE TABLE fotos_perfil (
+  utilizador_id  INT UNSIGNED  NOT NULL,
+  tipo           VARCHAR(20)   NOT NULL,
+  imagem         MEDIUMBLOB    NOT NULL,
+  atualizado_em  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (utilizador_id),
+  CONSTRAINT fk_foto_utilizador FOREIGN KEY (utilizador_id) REFERENCES utilizadores (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- -------------------------------------------------------------
 -- 5. Jogos criados pelos utilizadores
 --    jogadores_externos = pessoas que já vão mas não usam a app.
 --    Vagas livres = capacidade - jogadores_externos - participantes.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import 'app_icons.dart';
 
 class FieldLabel extends StatelessWidget {
   const FieldLabel(this.text, {super.key});
@@ -10,7 +11,7 @@ class FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text, style: AppText.body(14, weight: FontWeight.w600));
+      Text(text, style: AppText.body(14, weight: FontWeight.w500));
 }
 
 /// Caixa branca de 52px com contorno, base de todos os campos.
@@ -87,7 +88,7 @@ class AppTextField extends StatelessWidget {
           readOnly: readOnly,
           onTap: onTap,
           cursorColor: AppColors.primary,
-          style: AppText.body(16, weight: weight),
+          style: AppText.body(15, weight: FontWeight.w400),
           decoration: const InputDecoration.collapsed(hintText: null),
         ),
       ),
@@ -122,7 +123,7 @@ class AppDropdown<T> extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             dropdownColor: AppColors.white,
             icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.ink),
-            style: AppText.body(16, weight: FontWeight.w600),
+            style: AppText.body(15),
             items: [
               for (final e in items.entries)
                 DropdownMenuItem(value: e.key, child: Text(e.value)),
@@ -130,6 +131,98 @@ class AppDropdown<T> extends StatelessWidget {
             onChanged: onChanged,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Campo alto (58px) com ícone à esquerda; ganha contorno verde e brilho
+/// quando está em foco. Com `password: true` mostra o botão do olho.
+class IconTextField extends StatefulWidget {
+  const IconTextField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.icon,
+    this.password = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.onSubmitted,
+    this.autofillHints,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final AppIcon icon;
+  final bool password;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final Iterable<String>? autofillHints;
+
+  @override
+  State<IconTextField> createState() => _IconTextFieldState();
+}
+
+class _IconTextFieldState extends State<IconTextField> {
+  final _foco = FocusNode();
+  bool _escondido = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _foco.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _foco.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final focado = _foco.hasFocus;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      height: 52,
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: focado ? AppColors.primary : AppColors.inputBorder, width: focado ? 1.5 : 1),
+      ),
+      padding: const EdgeInsets.only(left: 14, right: 4),
+      child: Row(
+        children: [
+          SvgIcon(widget.icon, size: 20, color: focado ? AppColors.primary : AppColors.muted),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _foco,
+              obscureText: widget.password && _escondido,
+              keyboardType: widget.keyboardType,
+              textInputAction: widget.textInputAction,
+              onSubmitted: widget.onSubmitted,
+              autofillHints: widget.autofillHints,
+              style: AppText.body(15),
+              cursorColor: AppColors.primary,
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: widget.hint,
+                filled: false,
+                hintStyle: AppText.body(15, color: AppColors.muted),
+              ),
+            ),
+          ),
+          if (widget.password)
+            IconButton(
+              tooltip: _escondido ? 'Mostrar palavra-passe' : 'Esconder palavra-passe',
+              onPressed: () => setState(() => _escondido = !_escondido),
+              icon: SvgIcon(_escondido ? AppIcon.eye : AppIcon.eyeOff, size: 20, color: AppColors.muted),
+            ),
+        ],
       ),
     );
   }

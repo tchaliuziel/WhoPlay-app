@@ -29,6 +29,15 @@ String dataLonga(DateTime d) => '${_diasLongos[d.weekday - 1]}, ${d.day} de ${_m
 /// Sáb, 3 Out · 10:00
 String dataCurta(DateTime d) => '${_diasCurtos[d.weekday - 1]}, ${d.day} ${_mesesCurtos[d.month - 1]} · ${hora(d)}';
 
+/// Hoje · Amanhã · Sáb 3 Out
+String diaCurto(DateTime d) {
+  final agora = DateTime.now();
+  final diferenca = DateTime(d.year, d.month, d.day).difference(DateTime(agora.year, agora.month, agora.day)).inDays;
+  if (diferenca == 0) return 'Hoje';
+  if (diferenca == 1) return 'Amanhã';
+  return '${_diasCurtos[d.weekday - 1]} ${d.day} ${_mesesCurtos[d.month - 1]}';
+}
+
 /// hoje às 19:00 · amanhã às 10:00 · quarta às 18:00
 String diaHora(DateTime d) {
   final hoje = DateTime.now();
@@ -79,4 +88,11 @@ DateTime inicioConvite(String? disponivelHoje) {
     if (inicio.isAfter(agora)) return inicio;
   }
   return DateTime(agora.year, agora.month, agora.day, agora.hour + 1);
+}
+
+/// "Padel em Clube Moscavide" — sem repetir a modalidade se já estiver no nome do local.
+String tituloJogo(String modalidade, String local) {
+  if (local.isEmpty) return modalidade;
+  if (modalidade.isEmpty || local.toLowerCase().contains(modalidade.toLowerCase())) return local;
+  return '$modalidade em $local';
 }
