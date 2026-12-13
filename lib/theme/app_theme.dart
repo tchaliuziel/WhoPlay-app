@@ -136,27 +136,28 @@ abstract final class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.white,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.primarySoft,
+        indicatorColor: AppColors.lime,
         height: 68,
         elevation: 0,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => AppText.body(
             12,
             weight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
-            color: s.contains(WidgetState.selected) ? AppColors.ink : AppColors.muted,
+            color: s.contains(WidgetState.selected) ? AppColors.forest : AppColors.muted,
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (s) => IconThemeData(
             size: 24,
-            color: s.contains(WidgetState.selected) ? AppColors.primary : AppColors.muted,
+            color: s.contains(WidgetState.selected) ? AppColors.forest : AppColors.muted,
           ),
         ),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: AppColors.ink,
+        labelColor: AppColors.primary,
         unselectedLabelColor: AppColors.muted,
         indicatorColor: AppColors.primary,
+        indicatorSize: TabBarIndicatorSize.label,
         dividerColor: AppColors.border,
         labelStyle: AppText.body(15, weight: FontWeight.w600),
         unselectedLabelStyle: AppText.body(15, weight: FontWeight.w500),

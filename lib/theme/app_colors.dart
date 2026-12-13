@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 /// Paleta tirada diretamente do mockup (WhoPlay Mockups 2.html).
 abstract final class AppColors {
-  static const background = Color(0xFFF3F5F0);
+  static const background = Color(0xFFF2F7F2);
   static const ink = Color(0xFF10201A);
-  static const muted = Color(0xFF55635C);
-  static const primary = Color(0xFF1F7A4D);
+  static const muted = Color(0xFF4D6457);
+  static const primary = Color(0xFF1B8450);
 
   /// Verde muito claro para fundos de destaque (chips ativos, ícones).
-  static const primarySoft = Color(0xFFE1EFE6);
+  static const primarySoft = Color(0xFFDAF1E2);
 
   /// Vermelho discreto para avisos e números por ver.
   static const danger = Color(0xFFD64545);
@@ -17,11 +17,11 @@ abstract final class AppColors {
   static const night = Color(0xFF0E1A14);
   static const nightLight = Color(0xFF22362C);
   static const lime = Color(0xFFC9F25C);
-  static const border = Color(0xFFDDE3DA);
-  static const inputBorder = Color(0xFFB9C4BA);
-  static const track = Color(0xFFCDD6CB);
-  static const chip = Color(0xFFE6ECE3);
+  static const border = Color(0xFFD4E6D9);
+  static const inputBorder = Color(0xFFACCBB6);
+  static const track = Color(0xFFC6DDCD);
+  static const chip = Color(0xFFE3F0E6);
   static const softText = Color(0xFFC9D3CB);
-  static const mapLand = Color(0xFFE2E9DD);
+  static const mapLand = Color(0xFFDFEBDD);
   static const white = Color(0xFFFFFFFF);
 }

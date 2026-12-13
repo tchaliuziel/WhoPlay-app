@@ -15,6 +15,7 @@ import '../widgets/match_card.dart';
 import 'checkin_screen.dart';
 import 'game_detail_screen.dart';
 import 'player_profile_screen.dart';
+import 'scan_checkin_screen.dart';
 
 /// Início: o próximo jogo, jogadores sugeridos e jogos abertos perto de ti.
 class HomeScreen extends StatefulWidget {
@@ -88,6 +89,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _abrirQr(Jogo jogo) async {
+    // O organizador não tem QR Code: abre o leitor para validar os outros.
+    if (jogo.organizadoPor(Api.utilizadorId)) {
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => ScanCheckInScreen(jogoId: jogo.id)))
+          .then((_) {
+        if (mounted) _carregar();
+      });
+      return;
+    }
     try {
       final dados = await Api.codigoCheckin(jogo.id);
       final codigo = dados['codigo_checkin']?.toString();
@@ -151,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: AspectRatio(
-                aspectRatio: 2000 / 667,
+                aspectRatio: 1672 / 941,
                 child: Image.asset('assets/images/banner_whoplay.webp', fit: BoxFit.cover),
               ),
             ),
@@ -172,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       : _ProximoJogoCard(
                           jogo: proximo,
                           onTap: () => _abrirJogo(proximo.id),
+                          souOrganizador: proximo.organizadoPor(Api.utilizadorId),
                           onQr: () => _abrirQr(proximo),
                         ),
             ),
@@ -257,7 +268,13 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 nome.isEmpty
                     ? const Shimmer(width: 160, height: 26)
-                    : Text('Olá, $primeiro', style: AppText.display(26)),
+                    : Text.rich(
+                        TextSpan(children: [
+                          const TextSpan(text: 'Olá, '),
+                          TextSpan(text: primeiro, style: const TextStyle(color: AppColors.primary)),
+                        ]),
+                        style: AppText.display(26),
+                      ),
                 if (detalhes.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(detalhes, style: AppText.body(14, color: AppColors.muted)),
@@ -384,7 +401,9 @@ class _Seccao extends StatelessWidget {
 
 /// O próximo jogo: o único bloco de cor forte do ecrã.
 class _ProximoJogoCard extends StatelessWidget {
-  const _ProximoJogoCard({required this.jogo, required this.onTap, required this.onQr});
+  const _ProximoJogoCard({required this.jogo, required this.onTap, required this.onQr, this.souOrganizador = false});
+
+  final bool souOrganizador;
 
   final Jogo jogo;
   final VoidCallback onTap;
@@ -455,8 +474,8 @@ class _ProximoJogoCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    icon: const SvgIcon(AppIcon.qr, size: 18),
-                    label: Text('QR Code', style: AppText.body(14, weight: FontWeight.w600)),
+                    icon: SvgIcon(souOrganizador ? AppIcon.scan : AppIcon.qr, size: 18),
+                    label: Text(souOrganizador ? 'Validar' : 'QR Code', style: AppText.body(14, weight: FontWeight.w600)),
                   ),
                 ],
               ),

@@ -205,7 +205,7 @@ class PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AppColors.primarySoft : AppColors.white,
+      color: selected ? AppColors.primary : AppColors.white,
       shape: StadiumBorder(
         side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
       ),
@@ -221,8 +221,8 @@ class PillChip extends StatelessWidget {
             label,
             style: AppText.body(
               14,
-              weight: FontWeight.w500,
-              color: selected ? AppColors.primary : AppColors.ink,
+              weight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? AppColors.white : AppColors.ink,
             ),
           ),
           ),

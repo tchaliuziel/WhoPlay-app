@@ -5,6 +5,8 @@ const config = require('./config');
 const db = require('./db');
 const autenticar = require('./middleware/auth');
 const fotos = require('./routes/fotos');
+const campos = require('./routes/campos');
+const { garantirColunasPartida } = require('./utils/partida');
 
 const app = express();
 app.use(cors()); // deixa a app Flutter (web) chamar a API
@@ -26,6 +28,7 @@ app.use('/jogadores', autenticar, require('./routes/jogadores'));
 app.use('/jogos', autenticar, require('./routes/jogos'));
 app.use('/convites', autenticar, require('./routes/convites'));
 app.use('/avisos', autenticar, require('./routes/avisos'));
+app.use('/campos', autenticar, campos.router);
 
 // Rota que não existe → 404
 app.use((req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
@@ -57,5 +60,7 @@ app.use((erro, req, res, next) => {
 
 app.listen(config.port, () => {
   console.log(`WhoPlay API a correr em http://localhost:${config.port}`);
+  campos.garantirTabelasCampos().catch((erro) => console.error('Não foi possível preparar as tabelas dos campos:', erro.message));
+  garantirColunasPartida().catch((erro) => console.error('Não foi possível preparar as colunas da partida:', erro.message));
   fotos.garantirTabelaFotos().catch((erro) => console.error('Não foi possível criar a tabela fotos_perfil:', erro.message));
 });

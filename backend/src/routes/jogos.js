@@ -8,55 +8,11 @@ const express = require('express');
 const db = require('../db');
 const { ErroApi, exigir } = require('../utils/erros');
 const { quando, paraMysql } = require('../utils/datas');
-const { distanciaKm } = require('../utils/compatibilidade');
 
 const router = express.Router();
 
-// =============================================================
-// CONSULTA BASE DOS JOGOS
-// =============================================================
-
-const SELECT_JOGO = `
-  SELECT j.id, j.organizador_id, o.nome AS organizador,
-         j.modalidade_id, m.nome AS modalidade,
-         j.data_hora, j.local_nome, j.latitude, j.longitude,
-         j.nivel, j.formato, j.capacidade, j.preco, j.estado,
-         j.jogadores_externos +
-           (SELECT COUNT(*)
-            FROM jogo_participantes p
-            WHERE p.jogo_id = j.id) AS ocupados
-  FROM jogos j
-  JOIN modalidades m ON m.id = j.modalidade_id
-  JOIN utilizadores o ON o.id = j.organizador_id`;
-
-async function minhaPosicao(id) {
-  const [linhas] = await db.query(
-    'SELECT nome, latitude, longitude FROM utilizadores WHERE id = ?',
-    [id],
-  );
-
-  return linhas[0];
-}
-
-function completar(jogo, eu) {
-  const distancia =
-    eu.latitude !== null && jogo.latitude !== null
-      ? Math.round(
-          distanciaKm(
-            eu.latitude,
-            eu.longitude,
-            jogo.latitude,
-            jogo.longitude,
-          ) * 10,
-        ) / 10
-      : null;
-
-  return {
-    ...jogo,
-    vagas: jogo.capacidade - jogo.ocupados,
-    distancia_km: distancia,
-  };
-}
+const { SELECT_JOGO, minhaPosicao, completar } = require('../utils/consulta-jogos');
+const { abertoEm } = require('./campos');
 
 // =============================================================
 // 1. LISTAR JOGOS ABERTOS
@@ -83,6 +39,65 @@ router.get('/', async (req, res) => {
   const inscrito = new Set(minhas.map((m) => m.jogo_id));
 
   res.json(jogos.map((j) => ({ ...completar(j, eu), eu_participo: inscrito.has(j.id) })));
+});
+
+// =============================================================
+// PAINEL DA ABA JOGOS
+// GET /jogos/painel → { a_decorrer, proximos, historico }
+// =============================================================
+
+router.get('/painel', async (req, res) => {
+  const eu = await minhaPosicao(req.utilizadorId);
+  const [minhas] = await db.query(
+    'SELECT jogo_id, checkin_em FROM jogo_participantes WHERE utilizador_id = ?',
+    [req.utilizadorId],
+  );
+  const inscrito = new Map(minhas.map((m) => [m.jogo_id, m.checkin_em]));
+  const meusIds = minhas.length ? minhas.map((m) => m.jogo_id) : [0];
+
+  // Partidas com o cronómetro a correr ou em pausa.
+  const [aDecorrer] = await db.query(
+    `${SELECT_JOGO}
+     WHERE j.estado = 'aberto'
+       AND j.partida_estado IN ('a_decorrer', 'pausada')
+     ORDER BY j.partida_inicio DESC`,
+  );
+
+  // Por começar: futuros, e os meus que já passaram da hora mas ainda não
+  // começaram (o organizador pode iniciá-los com atraso).
+  const [proximos] = await db.query(
+    `${SELECT_JOGO}
+     WHERE j.estado = 'aberto'
+       AND COALESCE(j.partida_estado, 'por_iniciar') = 'por_iniciar'
+       AND (j.data_hora > NOW()
+            OR (j.id IN (?) AND j.data_hora > NOW() - INTERVAL 12 HOUR))
+     ORDER BY j.data_hora`,
+    [meusIds],
+  );
+
+  // Histórico: os meus jogos terminados, cancelados ou que já passaram.
+  const [historico] = await db.query(
+    `${SELECT_JOGO}
+     WHERE j.id IN (?)
+       AND (j.estado IN ('terminado', 'cancelado')
+            OR (COALESCE(j.partida_estado, 'por_iniciar') = 'por_iniciar'
+                AND j.data_hora <= NOW() - INTERVAL 12 HOUR))
+     ORDER BY COALESCE(j.partida_fim, j.data_hora) DESC
+     LIMIT 60`,
+    [meusIds],
+  );
+
+  const preparar = (lista) => lista.map((j) => ({
+    ...completar(j, eu),
+    eu_participo: inscrito.has(j.id),
+    eu_presente: inscrito.get(j.id) != null,
+  }));
+
+  res.json({
+    a_decorrer: preparar(aDecorrer),
+    proximos: preparar(proximos),
+    historico: preparar(historico),
+  });
 });
 
 // =============================================================
@@ -309,6 +324,10 @@ router.post('/checkin', async (req, res) => {
       );
     }
 
+    if (Number(participante.utilizador_id) === Number(participante.organizador_id)) {
+      throw new ErroApi(409, 'Este é o QR Code do organizador. O organizador não precisa de validação.');
+    }
+
     if (participante.checkin_em !== null) {
       throw new ErroApi(
         409,
@@ -450,9 +469,10 @@ router.get('/:id/presencas', async (req, res) => {
      JOIN utilizadores u ON u.id = p.utilizador_id
 
      WHERE p.jogo_id = ?
+       AND p.utilizador_id <> ?
 
      ORDER BY p.checkin_em DESC, u.nome`,
-    [jogoId],
+    [jogoId, jogo.organizador_id],
   );
 
   const presentes = participantes.filter(
@@ -466,7 +486,10 @@ router.get('/:id/presencas', async (req, res) => {
     total_participantes: participantes.length,
     presentes,
     ausentes: participantes.length - presentes,
-    participantes,
+    participantes: participantes.map((p) => ({
+      ...p,
+      organizador: Number(p.id) === Number(jogo.organizador_id),
+    })),
   });
 });
 
@@ -512,6 +535,22 @@ router.post('/', async (req, res) => {
   }
 
   const eu = await minhaPosicao(req.utilizadorId);
+
+  // Campo da lista (opcional): usa as coordenadas dele e confirma que está aberto.
+  let campo = null;
+  if (req.body.campo_id) {
+    const [linhas] = await db.query('SELECT id, nome, latitude, longitude FROM campos WHERE id = ?', [req.body.campo_id]);
+    campo = linhas[0];
+    if (!campo) throw new ErroApi(400, 'O campo escolhido não existe.');
+    const [mods] = await db.query(
+      'SELECT 1 FROM campo_modalidades WHERE campo_id = ? AND modalidade_id = ?',
+      [campo.id, req.body.modalidade_id],
+    );
+    if (mods.length === 0) throw new ErroApi(400, 'Este campo não tem esta modalidade.');
+    const [horarios] = await db.query('SELECT dia_semana, abre, fecha FROM campo_horarios WHERE campo_id = ?', [campo.id]);
+    if (!abertoEm(horarios, quandoJoga)) throw new ErroApi(400, `${campo.nome} está fechado a essa hora.`);
+  }
+
   const ligacao = await db.getConnection();
 
   let jogoId;
@@ -525,6 +564,7 @@ router.post('/', async (req, res) => {
          modalidade_id,
          data_hora,
          local_nome,
+         campo_id,
          latitude,
          longitude,
          nivel,
@@ -533,14 +573,15 @@ router.post('/', async (req, res) => {
          jogadores_externos,
          preco
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.utilizadorId,
         req.body.modalidade_id,
         paraMysql(req.body.data_hora),
-        req.body.local_nome,
-        req.body.latitude ?? eu.latitude,
-        req.body.longitude ?? eu.longitude,
+        campo ? campo.nome : req.body.local_nome,
+        campo ? campo.id : null,
+        campo ? campo.latitude : req.body.latitude ?? eu.latitude,
+        campo ? campo.longitude : req.body.longitude ?? eu.longitude,
         req.body.nivel,
         req.body.formato ?? 'Amigável',
         capacidade,
@@ -552,12 +593,14 @@ router.post('/', async (req, res) => {
     jogoId = resultado.insertId;
 
     await ligacao.query(
+      // O organizador não precisa de QR Code: fica logo presente.
       `INSERT INTO jogo_participantes (
          jogo_id,
          utilizador_id,
-         codigo_checkin
+         codigo_checkin,
+         checkin_em
        )
-       VALUES (?, ?, ?)`,
+       VALUES (?, ?, ?, NOW())`,
       [
         jogoId,
         req.utilizadorId,
@@ -703,12 +746,17 @@ router.post('/:id/entrar', async (req, res) => {
 
 router.get('/:id/checkin', async (req, res) => {
   const [linhas] = await db.query(
-    `SELECT codigo_checkin, checkin_em
-     FROM jogo_participantes
-     WHERE jogo_id = ?
-       AND utilizador_id = ?`,
+    `SELECT p.codigo_checkin, p.checkin_em, j.organizador_id
+     FROM jogo_participantes p
+     JOIN jogos j ON j.id = p.jogo_id
+     WHERE p.jogo_id = ?
+       AND p.utilizador_id = ?`,
     [req.params.id, req.utilizadorId],
   );
+
+  if (linhas.length > 0 && Number(linhas[0].organizador_id) === Number(req.utilizadorId)) {
+    throw new ErroApi(409, 'És o organizador: não precisas de QR Code.');
+  }
 
   if (linhas.length === 0) {
     throw new ErroApi(
@@ -718,6 +766,86 @@ router.get('/:id/checkin', async (req, res) => {
   }
 
   res.json(linhas[0]);
+});
+
+// =============================================================
+// PARTIDA: iniciar, pausar, retomar, terminar (só o organizador)
+// POST /jogos/1/partida  { acao, duracao_min?, motivo? }
+// =============================================================
+
+router.post('/:id/partida', async (req, res) => {
+  exigir(req.body, ['acao']);
+  const jogoId = Number(req.params.id);
+  const acao = String(req.body.acao);
+
+  const [linhas] = await db.query(
+    `SELECT organizador_id, estado, COALESCE(partida_estado, 'por_iniciar') AS partida
+     FROM jogos WHERE id = ?`,
+    [jogoId],
+  );
+  const jogo = linhas[0];
+  if (!jogo) throw new ErroApi(404, 'Jogo não encontrado.');
+  if (Number(jogo.organizador_id) !== Number(req.utilizadorId)) {
+    throw new ErroApi(403, 'Só o organizador pode controlar a partida.');
+  }
+  if (jogo.estado === 'cancelado') throw new ErroApi(409, 'Este jogo foi cancelado.');
+
+  const exige = (...estados) => {
+    if (!estados.includes(jogo.partida)) {
+      const nomes = { por_iniciar: 'ainda não começou', a_decorrer: 'está a decorrer', pausada: 'está em pausa', terminada: 'já terminou' };
+      throw new ErroApi(409, `A partida ${nomes[jogo.partida] || 'não está nesse estado'}.`);
+    }
+  };
+
+  if (acao === 'iniciar') {
+    exige('por_iniciar');
+    const duracao = Number(req.body.duracao_min ?? 60);
+    if (!Number.isInteger(duracao) || duracao < 5 || duracao > 240) {
+      throw new ErroApi(400, 'A duração tem de ser entre 5 e 240 minutos.');
+    }
+    await db.query(
+      `UPDATE jogos SET partida_estado = 'a_decorrer', partida_inicio = NOW(), partida_duracao_min = ?,
+         partida_pausa_inicio = NULL, partida_pausa_seg = 0, partida_fim = NULL, partida_motivo = NULL
+       WHERE id = ?`,
+      [duracao, jogoId],
+    );
+    // O organizador está lá: fica com a presença confirmada.
+    await db.query(
+      `UPDATE jogo_participantes SET checkin_em = NOW()
+       WHERE jogo_id = ? AND utilizador_id = ? AND checkin_em IS NULL`,
+      [jogoId, req.utilizadorId],
+    );
+  } else if (acao === 'pausar') {
+    exige('a_decorrer');
+    const motivo = req.body.motivo ? String(req.body.motivo).trim().slice(0, 120) : null;
+    await db.query(
+      `UPDATE jogos SET partida_estado = 'pausada', partida_pausa_inicio = NOW(), partida_motivo = ? WHERE id = ?`,
+      [motivo || null, jogoId],
+    );
+  } else if (acao === 'retomar') {
+    exige('pausada');
+    await db.query(
+      `UPDATE jogos SET partida_estado = 'a_decorrer',
+         partida_pausa_seg = partida_pausa_seg + TIMESTAMPDIFF(SECOND, partida_pausa_inicio, NOW()),
+         partida_pausa_inicio = NULL, partida_motivo = NULL
+       WHERE id = ?`,
+      [jogoId],
+    );
+  } else if (acao === 'terminar') {
+    exige('a_decorrer', 'pausada');
+    await db.query(
+      `UPDATE jogos SET partida_estado = 'terminada', partida_fim = NOW(),
+         partida_pausa_seg = partida_pausa_seg +
+           IF(partida_pausa_inicio IS NULL, 0, TIMESTAMPDIFF(SECOND, partida_pausa_inicio, NOW())),
+         partida_pausa_inicio = NULL, partida_motivo = NULL, estado = 'terminado'
+       WHERE id = ?`,
+      [jogoId],
+    );
+  } else {
+    throw new ErroApi(400, 'Ação desconhecida. Usa iniciar, pausar, retomar ou terminar.');
+  }
+
+  res.json({ ok: true });
 });
 
 // =============================================================

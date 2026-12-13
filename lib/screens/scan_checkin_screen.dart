@@ -2,12 +2,14 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../data/models.dart';
 import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_icons.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fields.dart';
+import '../widgets/ilustracoes.dart';
 
 class ScanCheckInScreen extends StatefulWidget {
   const ScanCheckInScreen({
@@ -29,6 +31,26 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
   bool _confirmado = false;
   String? _mensagem;
   bool _sucesso = false;
+  String? _nomeValidado;
+  String? _ultimoLido;
+  DateTime _lidoEm = DateTime(2000);
+  List<Presenca>? _presencas;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarPresencas();
+  }
+
+  Future<void> _carregarPresencas() async {
+    try {
+      final lista = await Api.presencas(widget.jogoId);
+      // O organizador não tem QR Code: só entram os participantes.
+      if (mounted) setState(() => _presencas = lista.where((p) => !p.organizador).toList());
+    } catch (_) {
+      if (mounted) setState(() => _presencas ??= const []);
+    }
+  }
 
   Future<void> _lerCodigo(BarcodeCapture capture) async {
     final codigo = capture.barcodes
@@ -39,6 +61,11 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
         );
 
     if (codigo == null) return;
+    // A câmara lê o mesmo QR várias vezes por segundo: ignora repetições.
+    final agora = DateTime.now();
+    if (codigo == _ultimoLido && agora.difference(_lidoEm) < const Duration(seconds: 4)) return;
+    _ultimoLido = codigo;
+    _lidoEm = agora;
     await _validar(codigo);
   }
 
@@ -115,9 +142,13 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
       setState(() {
         _confirmado = true;
         _sucesso = true;
-        _mensagem = resultado['mensagem'] as String? ??
-            'Presença confirmada com sucesso!';
+        _nomeValidado = resultado['nome'] as String?;
+        _mensagem = null;
       });
+      await _carregarPresencas();
+      // Volta sozinho à câmara para ler o próximo QR Code.
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      if (mounted && _confirmado) await _voltarAoScanner();
     } on ApiException catch (erro) {
       if (!mounted) return;
 
@@ -190,17 +221,17 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                const SizedBox(height: 16),
                 Text(
                   'Aponta a câmara para o QR Code do participante.',
                   textAlign: TextAlign.center,
                   style: AppText.body(
-                    16,
-                    color: AppColors.white,
+                    15,
+                    color: AppColors.softText,
                   ),
                 ),
-                const SizedBox(height: 28),
-                Expanded(
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 260,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(20),
                     child: _confirmado
@@ -226,7 +257,7 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
                           ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
                 if (_mensagem != null) ...[
                   Text(
                     _mensagem!,
@@ -240,25 +271,14 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (_confirmado)
-                  AppButton(
-                    label: 'Ler outro QR Code',
-                    onPressed: _voltarAoScanner,
-                  )
-                else
-                  AppButton(
-                    label: 'Escrever o código',
-                    onPressed: _aProcessar ? null : _escreverCodigo,
-                  ),
-                const SizedBox(height: 12),
                 AppButton(
-                  label: 'Voltar',
+                  label: 'Escrever o código',
                   outlined: true,
                   foreground: AppColors.white,
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
+                  onPressed: _aProcessar || _confirmado ? null : _escreverCodigo,
                 ),
+                const SizedBox(height: 16),
+                Expanded(child: _ListaPresencas(presencas: _presencas)),
               ],
             ),
           ),
@@ -284,7 +304,7 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
           const SizedBox(height: 18),
           Text(
             _sucesso
-                ? 'Presença confirmada!'
+                ? (_nomeValidado == null ? 'Presença validada!' : '$_nomeValidado validado!')
                 : 'Não foi possível validar',
             textAlign: TextAlign.center,
             style: AppText.display(
@@ -292,6 +312,96 @@ class _ScanCheckInScreenState extends State<ScanCheckInScreen> {
               color: AppColors.white,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Quem já foi validado (em cima, com o visto) e quem ainda falta.
+class _ListaPresencas extends StatelessWidget {
+  const _ListaPresencas({required this.presencas});
+
+  final List<Presenca>? presencas;
+
+  @override
+  Widget build(BuildContext context) {
+    final lista = presencas;
+    if (lista == null) {
+      return const Center(child: CircularProgressIndicator(color: AppColors.lime));
+    }
+    final validados = lista.where((p) => p.validado).toList();
+    final faltam = lista.where((p) => !p.validado).toList();
+    return Container(
+      decoration: BoxDecoration(color: AppColors.nightLight, borderRadius: BorderRadius.circular(18)),
+      clipBehavior: Clip.antiAlias,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('Validados', style: AppText.body(16, weight: FontWeight.w600, color: AppColors.white)),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(color: AppColors.lime, borderRadius: BorderRadius.circular(20)),
+                  child: Text('${validados.length} de ${lista.length}',
+                      style: AppText.body(13, weight: FontWeight.w600, color: AppColors.night)),
+                ),
+              ],
+            ),
+          ),
+          if (validados.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: Text('Ainda ninguém foi validado.', style: AppText.body(14, color: AppColors.softText)),
+            ),
+          for (final p in validados) _LinhaPresenca(p),
+          if (faltam.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Text('Por validar · ${faltam.length}',
+                  style: AppText.body(13, weight: FontWeight.w600, color: AppColors.softText)),
+            ),
+            for (final p in faltam) _LinhaPresenca(p),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LinhaPresenca extends StatelessWidget {
+  const _LinhaPresenca(this.p);
+
+  final Presenca p;
+
+  @override
+  Widget build(BuildContext context) {
+    final hora = p.validadoEm != null && p.validadoEm!.length >= 16 ? p.validadoEm!.substring(11, 16) : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        children: [
+          Opacity(opacity: p.validado ? 1 : 0.55, child: FaceAvatar(p.nome, size: 34)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              p.nome,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.body(15, color: p.validado ? AppColors.white : AppColors.softText),
+            ),
+          ),
+          if (p.validado) ...[
+            if (hora != null) Text(hora, style: AppText.body(13, color: AppColors.softText)),
+            const SizedBox(width: 8),
+            const Icon(Icons.check_circle_rounded, color: AppColors.lime, size: 22),
+          ] else
+            const Icon(Icons.radio_button_unchecked_rounded, color: AppColors.softText, size: 22),
         ],
       ),
     );

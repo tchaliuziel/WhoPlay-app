@@ -5,6 +5,7 @@ import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatos.dart';
+import '../widgets/app_icons.dart';
 import '../widgets/async_view.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
@@ -17,7 +18,10 @@ typedef _DadosConvites = ({
 
 /// 06 Convites e avisos.
 class InvitesScreen extends StatefulWidget {
-  const InvitesScreen({super.key});
+  const InvitesScreen({super.key, this.comVoltar = false});
+
+  /// Mostra o botão de voltar (quando aberto a partir do sino do Início).
+  final bool comVoltar;
 
   @override
   State<InvitesScreen> createState() => _InvitesScreenState();
@@ -103,7 +107,19 @@ class _InvitesScreenState extends State<InvitesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const ScreenTitle('Convites'),
+            Row(
+              children: [
+                if (widget.comVoltar) ...[
+                  CircleIconButton(
+                    semanticLabel: 'Voltar',
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const SvgIcon(AppIcon.back),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                const ScreenTitle('Convites'),
+              ],
+            ),
             const SizedBox(height: 16),
             AsyncView<_DadosConvites>(
               future: _dados,
