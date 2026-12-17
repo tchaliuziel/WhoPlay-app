@@ -125,7 +125,8 @@ const [disponibilidade] = await db.query(`SELECT dia, periodo FROM disponibilida
 res.json({ ...utilizadores[0], desportos, disponibilidade });
 });
 
+
 const porta = Number(process.env.PORT) || 3000;
 app.listen(porta, () => {
-console.log(`API a correr em http://localhost:${porta}`);
+  console.log(`API a correr em http://localhost:${porta}`);
 });

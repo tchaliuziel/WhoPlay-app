@@ -60,7 +60,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     }
   }
 
-  void _recarregar() => setState(() => _jogo = _carregar());
+  void _recarregar() =>  setState(() => _jogo = _carregar());
 
   Future<void> _acaoPartida(String acao, {int? duracaoMin, String? motivo}) async {
     try {
